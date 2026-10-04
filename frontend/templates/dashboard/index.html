@@ -1,0 +1,118 @@
+{% load static %}
+<!doctype html>
+<html lang="es-MX">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="H2Optima: inteligencia para anticipar la demanda de agua en Jiquilpan.">
+    <title>H2Optima | Inteligencia hídrica para Jiquilpan</title>
+    <link rel="icon" href="{% static 'img/h2optima-logo.png' %}" type="image/png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/h2optima.css' %}">
+</head>
+<body>
+    <header class="topbar">
+        <a class="brand" href="/" aria-label="Ir al inicio de H2Optima">
+            <img src="{% static 'img/h2optima-logo.png' %}" alt="" width="52" height="52">
+            <span><strong>H2Optima</strong><small>Inteligencia hídrica · Jiquilpan</small></span>
+        </a>
+        <nav aria-label="Navegación principal"><a class="nav-active" href="{% url 'dashboard:forecast' %}">Pronóstico</a><a href="{% url 'dashboard:methodology' %}">Metodología</a></nav>
+        <div id="model-chip" class="status-chip status-loading"><i></i> Verificando modelo</div>
+    </header>
+
+    <main>
+        <section class="hero">
+            <img class="hero-photo" src="{% static 'img/jiquilpan-panoramica.jpg' %}" alt="Vista panorámica de Jiquilpan, Michoacán">
+            <div class="hero-overlay"></div>
+            <div class="hero-content">
+                <p class="eyebrow eyebrow-light">Centro de inteligencia hídrica</p>
+                <h1>Anticipar la demanda.<br><span>Distribuir con criterio.</span></h1>
+                <p>Una vista operativa para estimar el consumo por zona y preparar el suministro de Jiquilpan con información climática, telemetría e incidencias.</p>
+                <a class="hero-cta" href="#pronostico">Crear pronóstico <span>↓</span></a>
+            </div>
+            <div class="hero-stats" aria-label="Estado del sistema">
+                <article><strong>{{ zones|length }}</strong><span>Zonas configuradas</span></article>
+                <article><strong id="metric-r2">—</strong><span>R² de validación</span></article>
+                <article><strong id="metric-mape">—</strong><span>Error MAPE</span></article>
+            </div>
+        </section>
+
+        <section id="pronostico" class="page-shell workspace">
+            <div class="section-intro">
+                <div><p class="eyebrow">Pronóstico asistido</p><h2>Automático cuando conviene. Manual cuando se necesita.</h2></div>
+                <p>El operador decide si H2Optima reúne las variables o si desea capturarlas directamente para evaluar un escenario específico.</p>
+            </div>
+
+            <div class="workspace-grid">
+                <article class="panel control-panel">
+                    <div class="panel-heading">
+                        <div><span class="panel-kicker">01 · Configurar</span><h3>Nueva estimación</h3></div>
+                        <span class="auto-badge">⚡ 11 variables automáticas</span>
+                    </div>
+                    <form id="prediction-form">
+                        <fieldset class="mode-selector">
+                            <legend>Modo de captura</legend>
+                            <label><input type="radio" name="modo" value="automatico" checked><span><strong>Automático</strong><small>H2Optima reúne los datos</small></span></label>
+                            <label><input type="radio" name="modo" value="manual"><span><strong>Manual</strong><small>El operador captura las variables</small></span></label>
+                        </fieldset>
+                        <label for="zone-input">Zona de servicio</label>
+                        <div class="select-wrap"><select id="zone-input" name="zona" required>{% for zone in zones %}<option value="{{ zone.code }}">{{ zone.name }} · {{ zone.settlement_type }}</option>{% empty %}<option value="">Ejecuta seed_jiquilpan</option>{% endfor %}</select></div>
+                        <label for="date-input">Fecha a pronosticar</label>
+                        <input id="date-input" type="date" name="fecha" min="{{ min_prediction_date|date:'Y-m-d' }}" max="{{ max_prediction_date|date:'Y-m-d' }}" required>
+                        <div id="manual-fields" class="manual-fields" hidden>
+                            <div class="manual-heading"><strong>Variables del escenario</strong><small>Todos los campos se validan antes de ejecutar el modelo.</small></div>
+                            <div class="manual-grid">
+                                <label>Temperatura (°C)<input type="number" name="temperatura_c" value="24" min="-5" max="50" step="0.1"></label>
+                                <label>Precipitación (mm)<input type="number" name="precipitacion_mm" value="0" min="0" max="500" step="0.1"></label>
+                                <label>Humedad (%)<input type="number" name="humedad_pct" value="58" min="0" max="100" step="0.1"></label>
+                                <label>Nivel del tanque (%)<input type="number" name="nivel_tanque_pct" value="68" min="0" max="100" step="0.1"></label>
+                                <label>Horas de suministro<input type="number" name="horas_suministro" value="10" min="0" max="24" step="0.1"></label>
+                                <label>Reportes de fuga<input type="number" name="reportes_fuga" value="0" min="0" step="1"></label>
+                                <label>Reportes sin agua<input type="number" name="reportes_sin_agua" value="0" min="0" step="1"></label>
+                                <label>Consumo de ayer (m³)<input type="number" name="consumo_ayer_m3" value="1320" min="0" step="0.01"></label>
+                                <label>Consumo hace 7 días (m³)<input type="number" name="consumo_hace_7_dias_m3" value="1290" min="0" step="0.01"></label>
+                                <label>Promedio de 7 días (m³)<input type="number" name="promedio_consumo_7_dias_m3" value="1300" min="0" step="0.01"></label>
+                                <label>Desviación de 7 días (m³)<input type="number" name="desviacion_consumo_7_dias_m3" value="55" min="0" step="0.01"></label>
+                            </div>
+                        </div>
+                        <button id="predict-button" class="primary-button" type="submit"><span>Generar pronóstico</span><b>→</b></button>
+                    </form>
+                    <div class="automation-list">
+                        <div><i class="icon-weather">☀</i><span><strong>Clima</strong>Open-Meteo o respaldo climatológico</span><em>Automático</em></div>
+                        <div><i class="icon-water">◒</i><span><strong>Operación</strong>Nivel, suministro y consumo</span><em>Automático</em></div>
+                        <div><i class="icon-data">⌁</i><span><strong>Contexto</strong>Incidencias y tendencia semanal</span><em>Automático</em></div>
+                    </div>
+                </article>
+
+                <article class="panel result-panel" aria-live="polite">
+                    <div class="panel-heading">
+                        <div><span class="panel-kicker">02 · Resultado</span><h3>Demanda proyectada</h3></div>
+                        <span id="forecast-id" class="forecast-id">Sin ejecutar</span>
+                    </div>
+                    <div id="empty-result" class="empty-state">
+                        <div class="empty-rings"><img src="{% static 'img/h2optima-logo.png' %}" alt=""></div>
+                        <strong>Listo para analizar</strong>
+                        <p>La estimación aparecerá aquí junto con su intervalo y las variables reunidas.</p>
+                    </div>
+                    <div id="prediction-result" class="prediction-result" hidden>
+                        <div class="result-topline"><p id="result-zone">—</p><span id="result-pressure" class="pressure-badge">—</span></div>
+                        <div class="main-result"><strong id="result-demand">—</strong><span>m³ / día</span></div>
+                        <div class="result-range"><span>Intervalo de referencia 95 %</span><b id="result-interval">—</b></div>
+                        <div class="change-card"><span>Cambio contra promedio semanal</span><strong id="result-change">—</strong></div>
+                        <h4 id="variables-title">Variables reunidas automáticamente</h4>
+                        <div id="auto-variables" class="auto-variables"></div>
+                        <p class="disclosure">Prototipo de apoyo a decisiones. Entrenamiento y telemetría actuales de demostración; toda acción operativa requiere validación humana.</p>
+                    </div>
+                    <div id="error-result" class="error-box" hidden></div>
+                </article>
+            </div>
+        </section>
+
+    </main>
+
+    <footer><div class="page-shell footer-inner"><div><strong>H2Optima</strong><span>Planeación hídrica responsable para Jiquilpan</span></div><p>Fotografía: <a href="https://commons.wikimedia.org/wiki/File:Jiquilpan,_Michoac%C3%A1n,_M%C3%A9xico..jpg" target="_blank" rel="noreferrer">Kiquerojas1 / Wikimedia Commons</a>, CC BY-SA 4.0.</p></div></footer>
+    <script src="{% static 'js/h2optima-dashboard.js' %}" defer></script>
+</body>
+</html>
