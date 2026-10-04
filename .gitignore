@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# Django
+*.log
+*.sqlite3
+media/
+staticfiles/
+local_settings.py
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Data and models
+data/processed/*
+ml/artifacts/*
+!data/processed/h2optima_jiquilpan_dataset_sintetico.csv
+!ml/artifacts/metadatos_modelo.json
+!ml/artifacts/h2optima_xgboost_pipeline.joblib
+!ml/artifacts/h2optima_preprocessor.joblib
+!ml/artifacts/h2optima_xgboost_booster.json
+
+# IDE and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local tooling
+.mypy_cache/
+.tox/
+.nox/
+
+# Node assets if introduced later
+node_modules/
+npm-debug.log*
+
