@@ -1,0 +1,23 @@
+# Estructura de la interfaz
+
+La interfaz está separada de PostgreSQL y consume la API de Django.
+
+## Páginas activas
+
+| Ruta | Plantilla | Propósito |
+|---|---|---|
+| `/` | redirección | Envía al usuario a Pronóstico. |
+| `/pronostico/` | `dashboard/index.html` | Solicita estimaciones automáticas o manuales y muestra el resultado. |
+| `/metodologia/` | `dashboard/methodology.html` | Explica el modelo y muestra todos los días del historial. |
+
+## Separación interna
+
+- `templates/`: estructura HTML de las páginas activas.
+- `static/css/`: estilos responsivos y componentes.
+- `static/js/`: formulario, llamada a la API y actualización de resultados.
+- `static/img/`: logotipo y fotografía local con su atribución.
+- `components/`: inventario breve de los componentes activos.
+
+El mapa, la autenticación y el plan optimizado de tandeo pertenecen a
+incrementos futuros; no se presentan como funciones terminadas.
+
