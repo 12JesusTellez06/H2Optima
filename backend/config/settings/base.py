@@ -1,4 +1,5 @@
 from pathlib import Path
+
 import environ
 
 BASE_DIR = Path(__file__).resolve().parents[3]
@@ -16,14 +17,17 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-    "django.contrib.gis",
     "rest_framework",
-    "corsheaders",
+    "apps.geography",
+    "apps.telemetry",
+    "apps.incidents",
+    "apps.forecasting",
+    "apps.predictions",
+    "apps.dashboard",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
-    "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -53,11 +57,11 @@ ASGI_APPLICATION = "config.asgi.application"
 
 DATABASES = {
     "default": {
-        "ENGINE": "django.contrib.gis.db.backends.postgis",
+        "ENGINE": "django.db.backends.postgresql",
         "NAME": env("POSTGRES_DB", default="h2optima"),
         "USER": env("POSTGRES_USER", default="h2optima"),
         "PASSWORD": env("POSTGRES_PASSWORD", default="change-me"),
-        "HOST": env("POSTGRES_HOST", default="localhost"),
+        "HOST": env("POSTGRES_HOST", default="127.0.0.1"),
         "PORT": env("POSTGRES_PORT", default="5432"),
     }
 }
@@ -74,4 +78,14 @@ MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+H2OPTIMA_MODEL_PATH = env(
+    "H2OPTIMA_MODEL_PATH",
+    default=str(BASE_DIR / "ml" / "artifacts" / "h2optima_xgboost_pipeline.joblib"),
+)
+H2OPTIMA_MODEL_METADATA_PATH = env(
+    "H2OPTIMA_MODEL_METADATA_PATH",
+    default=str(BASE_DIR / "ml" / "artifacts" / "metadatos_modelo.json"),
+)
+H2OPTIMA_WEATHER_TIMEOUT_SECONDS = env.int("H2OPTIMA_WEATHER_TIMEOUT_SECONDS", default=5)
 
