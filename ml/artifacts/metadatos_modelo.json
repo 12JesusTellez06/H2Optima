@@ -1,0 +1,93 @@
+{
+  "proyecto": "H2Optima",
+  "municipio": "Jiquilpan, Michoacan",
+  "tipo_datos": "SINTETICOS_DE_DEMOSTRACION_NO_OFICIALES",
+  "semilla": 42,
+  "periodo_dataset": [
+    "2023-01-08",
+    "2025-12-31"
+  ],
+  "inicio_prueba_final": "2025-10-01",
+  "objetivo": "consumo_m3",
+  "columnas_modelo": [
+    "zona",
+    "temperatura_c",
+    "precipitacion_mm",
+    "humedad_pct",
+    "nivel_tanque_pct",
+    "horas_suministro",
+    "reportes_fuga",
+    "reportes_sin_agua",
+    "es_fin_semana",
+    "festivo_aprox",
+    "mes",
+    "dia_semana",
+    "dia_ano",
+    "temporada_seca",
+    "consumo_lag_1",
+    "consumo_lag_7",
+    "promedio_movil_7",
+    "desviacion_movil_7"
+  ],
+  "mejores_parametros": {
+    "modelo__subsample": 0.95,
+    "modelo__reg_lambda": 4.0,
+    "modelo__reg_alpha": 0.05,
+    "modelo__n_estimators": 600,
+    "modelo__min_child_weight": 3,
+    "modelo__max_depth": 3,
+    "modelo__learning_rate": 0.08,
+    "modelo__colsample_bytree": 0.7
+  },
+  "metricas_prueba": {
+    "MAE_m3": 31.892,
+    "RMSE_m3": 40.545,
+    "MAPE_pct": 2.854,
+    "R2": 0.9519
+  },
+  "metricas_referencia": {
+    "MAE_m3": 64.959,
+    "RMSE_m3": 81.634,
+    "MAPE_pct": 5.911,
+    "R2": 0.805
+  },
+  "versiones": {
+    "python": "3.13.15",
+    "pandas": "2.2.3",
+    "scikit_learn": "1.6.1",
+    "xgboost": "3.4.1",
+    "joblib": "1.6.0"
+  },
+  "metricas_prueba_colab": {
+    "MAE_m3": 32.657,
+    "RMSE_m3": 41.488,
+    "MAPE_pct": 2.921,
+    "R2": 0.9496
+  },
+  "artefacto_plataforma": "Windows-11-10.0.26200-SP0",
+  "versiones_reconstruccion_local": {
+    "python": "3.12.14",
+    "pandas": "2.2.3",
+    "scikit_learn": "1.6.1",
+    "xgboost": "3.4.1",
+    "joblib": "1.6.0"
+  },
+  "artefactos": {
+    "pipeline_joblib": "h2optima_xgboost_pipeline.joblib",
+    "preprocesador_joblib": "h2optima_preprocessor.joblib",
+    "booster_nativo_xgboost": "h2optima_xgboost_booster.json"
+  },
+  "zonas_modelo": [
+    "Centro",
+    "18 de Marzo",
+    "Arboledas",
+    "Camelinas",
+    "Candelillas",
+    "El Fresno",
+    "El Estadio",
+    "Independencia",
+    "La Selva",
+    "Las Palmas"
+  ],
+  "catalogo_zonas_fuente": "Inventario de bienes inmuebles del Ayuntamiento de Jiquilpan"
+}
