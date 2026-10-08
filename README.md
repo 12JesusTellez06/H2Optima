@@ -122,7 +122,9 @@ inicia Django sin el recargador problemático y abre el acceso institucional:
 ```
 
 También puedes hacer doble clic en `INICIAR_H2OPTIMA.cmd` desde el Explorador de
-archivos. La dirección estable del proyecto es <http://127.0.0.1:8080/>. Si prefieres
+archivos. El iniciador aplica migraciones, espera hasta que Django responda y solo
+entonces abre el navegador. No cierres su ventana mientras utilices el sistema.
+La dirección estable del proyecto es <http://127.0.0.1:8080/>. Si prefieres
 iniciarlo manualmente, usa:
 
 ```powershell
