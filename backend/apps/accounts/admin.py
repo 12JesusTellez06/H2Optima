@@ -32,7 +32,15 @@ class H2OptimaUserAdmin(UserAdmin):
 
 @admin.register(OperatorProfile)
 class OperatorProfileAdmin(admin.ModelAdmin):
-    list_display = ("user", "paternal_surname", "maternal_surname", "created_by", "created_at")
+    list_display = (
+        "user",
+        "zone",
+        "paternal_surname",
+        "maternal_surname",
+        "created_by",
+        "created_at",
+    )
+    list_filter = ("zone",)
     search_fields = ("user__username", "user__first_name", "user__last_name")
 
 

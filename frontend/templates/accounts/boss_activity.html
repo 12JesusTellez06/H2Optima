@@ -1,0 +1,4 @@
+{% extends "accounts/boss_base.html" %}
+{% block boss_content %}
+<section class="boss-card"><div class="card-title"><div><p>Auditoría completa</p><h2>Acciones realizadas por los usuarios</h2></div><span class="live-badge"><i></i> Registro activo</span></div>{% include "accounts/partials/activity_list.html" with activities=activities %}</section>
+{% endblock %}

@@ -10,6 +10,14 @@ class OperatorProfile(models.Model):
     )
     paternal_surname = models.CharField("apellido paterno", max_length=80)
     maternal_surname = models.CharField("apellido materno", max_length=80, blank=True)
+    zone = models.ForeignKey(
+        "geography.Zone",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="assigned_operators",
+        verbose_name="región asignada",
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -36,6 +44,7 @@ class ActivityLog(models.Model):
         USER_CREATED = "USER_CREATED", "Trabajador creado"
         PASSWORD_RESET = "PASSWORD_RESET", "Contraseña restablecida"
         STATUS_CHANGED = "STATUS_CHANGED", "Estado de cuenta modificado"
+        PROFILE_UPDATED = "PROFILE_UPDATED", "Perfil actualizado"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

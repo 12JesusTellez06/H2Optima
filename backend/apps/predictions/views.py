@@ -51,6 +51,21 @@ class DemandPredictionAPIView(APIView):
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         zone = serializer.validated_data["zona"]
         target_date = serializer.validated_data["fecha"]
+        if not request.user.is_staff:
+            profile = getattr(request.user, "operator_profile", None)
+            if not profile or profile.zone_id != zone.pk:
+                log_activity(
+                    request,
+                    action=ActivityLog.Action.FORECAST,
+                    module="Pronóstico",
+                    description="Intentó generar un pronóstico fuera de su región asignada.",
+                    successful=False,
+                    metadata={"zone": zone.name},
+                )
+                return Response(
+                    {"detalle": "Solo puedes generar pronósticos para tu región asignada."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
         try:
             if manual_mode:
                 values = {

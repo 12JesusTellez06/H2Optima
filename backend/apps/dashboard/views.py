@@ -24,10 +24,15 @@ class HomeRedirectView(View):
         return redirect("dashboard:forecast")
 
 
-def prediction_date_context():
+def prediction_date_context(user=None):
     first_reading = TelemetryReading.objects.order_by("observed_on").first()
+    zones = Zone.objects.filter(is_active=True)
+    if user and user.is_authenticated and not user.is_staff:
+        profile = getattr(user, "operator_profile", None)
+        zones = zones.filter(pk=profile.zone_id) if profile and profile.zone_id else zones.none()
     return {
-        "zones": Zone.objects.filter(is_active=True),
+        "zones": zones,
+        "assigned_zone": getattr(getattr(user, "operator_profile", None), "zone", None),
         "min_prediction_date": (
             first_reading.observed_on + timedelta(days=7)
             if first_reading
@@ -42,7 +47,7 @@ class ForecastView(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context.update(prediction_date_context())
+        context.update(prediction_date_context(self.request.user))
         return context
 
     def get(self, request, *args, **kwargs):
@@ -60,7 +65,7 @@ class MethodologyView(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context.update(prediction_date_context())
+        context.update(prediction_date_context(self.request.user))
         context["daily_history"] = (
             TelemetryReading.objects.values("observed_on")
             .annotate(

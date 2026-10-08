@@ -1,0 +1,21 @@
+{% extends "accounts/boss_base.html" %}
+{% block boss_content %}
+<div class="detail-grid narrow-detail">
+    <section class="boss-card">
+        <div class="card-title"><div><p>Alta controlada</p><h2>Generar trabajador</h2></div></div>
+        {% if credentials %}
+        <div class="credentials-box prominent" role="status">
+            <strong>Credenciales generadas</strong><small>Se muestran una sola vez. Entrégalas de forma segura.</small>
+            <label>Correo</label><div><code>{{ credentials.email }}</code><button type="button" data-copy="{{ credentials.email }}">Copiar</button></div>
+            <label>Contraseña temporal</label><div><code>{{ credentials.password }}</code><button type="button" data-copy="{{ credentials.password }}">Copiar</button></div>
+        </div>
+        {% endif %}
+        <form method="post" class="boss-form" novalidate>{% csrf_token %}
+            {% for field in registration_form %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}{% endfor %}
+            <div class="rule-note"><b>Cuenta institucional</b><span>El correo y la contraseña temporal se generan automáticamente. La región limita los pronósticos del trabajador.</span></div>
+            <button class="primary-button" type="submit">Crear trabajador <span>＋</span></button>
+        </form>
+    </section>
+    <aside class="info-panel"><span>01</span><h2>Una región por trabajador</h2><p>El operador solo podrá consultar y generar pronósticos correspondientes a la región que selecciones.</p><a href="{% url 'accounts:boss_workers' %}">Volver al personal</a></aside>
+</div>
+{% endblock %}

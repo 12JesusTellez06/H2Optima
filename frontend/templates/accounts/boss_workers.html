@@ -1,0 +1,10 @@
+{% extends "accounts/boss_base.html" %}
+{% block boss_content %}
+<section class="boss-card">
+    <div class="card-title">
+        <div><p>Equipo operativo</p><h2>Control de trabajadores</h2></div>
+        <div class="title-actions"><form method="get" class="worker-search"><input type="search" name="buscar" value="{{ search }}" placeholder="Nombre, correo o región"><button type="submit">Buscar</button></form><a class="primary-link" href="{% url 'accounts:boss_worker_create' %}">＋ Nueva cuenta</a></div>
+    </div>
+    {% include "accounts/partials/worker_table.html" with workers=workers %}
+</section>
+{% endblock %}

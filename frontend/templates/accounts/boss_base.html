@@ -1,0 +1,43 @@
+{% load static %}
+<!doctype html>
+<html lang="es-MX">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Centro de supervisión de H2Optima.">
+    <title>{{ page_title }} | H2Optima</title>
+    <link rel="icon" href="{% static 'img/h2optima-logo.png' %}" type="image/png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/boss-dashboard.css' %}">
+</head>
+<body>
+    <aside class="boss-sidebar">
+        <a class="boss-brand" href="{% url 'accounts:boss_dashboard' %}">
+            <img src="{% static 'img/h2optima-logo.png' %}" alt="" width="48" height="48">
+            <span><strong>H2Optima</strong><small>Jefatura</small></span>
+        </a>
+        <nav aria-label="Secciones del panel">
+            <a class="{% if active_section == 'summary' %}active{% endif %}" href="{% url 'accounts:boss_dashboard' %}"><i>⌂</i> Resumen</a>
+            <a class="{% if active_section == 'workers' %}active{% endif %}" href="{% url 'accounts:boss_workers' %}"><i>◎</i> Personal</a>
+            <a class="{% if active_section == 'forecasts' %}active{% endif %}" href="{% url 'accounts:boss_forecasts_today' %}"><i>⌁</i> Pronósticos de hoy</a>
+            <a class="{% if active_section == 'activity' %}active{% endif %}" href="{% url 'accounts:boss_activity' %}"><i>↻</i> Actividad</a>
+            <a class="{% if active_section == 'create' %}active{% endif %}" href="{% url 'accounts:boss_worker_create' %}"><i>＋</i> Nueva cuenta</a>
+        </nav>
+        <div class="sidebar-foot">
+            <a href="{% url 'dashboard:forecast' %}">Ir al sistema operativo <span>→</span></a>
+            <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit">Cerrar sesión</button></form>
+        </div>
+    </aside>
+
+    <main class="boss-main">
+        <header class="boss-header">
+            <div><p>{{ page_eyebrow }}</p><h1>{{ page_title }}</h1></div>
+            <div class="boss-identity"><span>{{ request.user.first_name|default:"Jefe"|slice:":1" }}</span><div><strong>{{ request.user.get_full_name|default:request.user.username }}</strong><small>Administrador autorizado</small></div></div>
+        </header>
+        {% block boss_content %}{% endblock %}
+    </main>
+    <script src="{% static 'js/h2optima-auth.js' %}" defer></script>
+</body>
+</html>

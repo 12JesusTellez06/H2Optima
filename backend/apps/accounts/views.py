@@ -8,8 +8,14 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views import View
 
+from apps.forecasting.models import DemandForecast
+
 from .activity import log_activity
-from .forms import InstitutionalAuthenticationForm, InstitutionalRegistrationForm
+from .forms import (
+    InstitutionalAuthenticationForm,
+    InstitutionalRegistrationForm,
+    WorkerEditForm,
+)
 from .models import ActivityLog
 from .services import generate_initial_password
 
@@ -110,115 +116,223 @@ class BossRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
         )
 
 
+def _worker_queryset():
+    return (
+        get_user_model()
+        .objects.filter(is_staff=False, is_superuser=False)
+        .select_related("operator_profile", "operator_profile__zone")
+        .annotate(
+            activity_count=Count("h2optima_activity", distinct=True),
+            last_activity_at=Max("h2optima_activity__created_at"),
+            forecast_count=Count("demand_forecasts", distinct=True),
+        )
+        .order_by("first_name", "last_name")
+    )
+
+
+def _get_worker(pk):
+    return get_object_or_404(_worker_queryset(), pk=pk)
+
+
+def _boss_context(*, active_section, page_title, page_eyebrow="Centro de supervisión"):
+    return {
+        "active_section": active_section,
+        "page_title": page_title,
+        "page_eyebrow": page_eyebrow,
+    }
+
+
 class BossDashboardView(BossRequiredMixin, View):
     template_name = "accounts/boss_dashboard.html"
 
     def get(self, request):
-        return self._render(request)
-
-    def post(self, request):
-        action = request.POST.get("action")
-        credentials = None
-        registration_form = InstitutionalRegistrationForm()
-
-        if action == "create_worker":
-            registration_form = InstitutionalRegistrationForm(request.POST)
-            if registration_form.is_valid():
-                worker, credentials = registration_form.save(created_by=request.user)
-                log_activity(
-                    request,
-                    action=ActivityLog.Action.USER_CREATED,
-                    module="Control de personal",
-                    description=f"Creó la cuenta de {worker.get_full_name()}.",
-                    metadata={"worker_id": worker.pk, "worker_email": worker.email},
-                )
-                registration_form = InstitutionalRegistrationForm()
-        elif action in {"toggle_worker", "reset_password"}:
-            worker = get_object_or_404(
-                get_user_model().objects.filter(is_staff=False, is_superuser=False),
-                pk=request.POST.get("worker_id"),
-            )
-            if action == "toggle_worker":
-                worker.is_active = not worker.is_active
-                worker.save(update_fields=("is_active",))
-                state = "activó" if worker.is_active else "bloqueó"
-                log_activity(
-                    request,
-                    action=ActivityLog.Action.STATUS_CHANGED,
-                    module="Control de personal",
-                    description=(
-                        f"{state.capitalize()} la cuenta de {worker.get_full_name()}."
-                    ),
-                    metadata={"worker_id": worker.pk, "active": worker.is_active},
-                )
-            else:
-                profile = getattr(worker, "operator_profile", None)
-                paternal_surname = (
-                    profile.paternal_surname
-                    if profile
-                    else worker.last_name.split()[0]
-                )
-                password = generate_initial_password(paternal_surname)
-                worker.set_password(password)
-                worker.save(update_fields=("password",))
-                credentials = {"email": worker.email, "password": password}
-                log_activity(
-                    request,
-                    action=ActivityLog.Action.PASSWORD_RESET,
-                    module="Control de personal",
-                    description=(
-                        f"Restableció la contraseña de {worker.get_full_name()}."
-                    ),
-                    metadata={"worker_id": worker.pk},
-                )
-
-        return self._render(
-            request,
-            registration_form=registration_form,
-            credentials=credentials,
-        )
-
-    def _render(self, request, *, registration_form=None, credentials=None):
+        today = timezone.localdate()
         user_model = get_user_model()
-        search = request.GET.get("buscar", "").strip()
-        workers = (
-            user_model.objects.filter(is_staff=False, is_superuser=False)
-            .annotate(
-                activity_count=Count("h2optima_activity", distinct=True),
-                last_activity_at=Max("h2optima_activity__created_at"),
-                forecast_count=Count("demand_forecasts", distinct=True),
-            )
-            .order_by("first_name", "last_name")
+        context = _boss_context(active_section="summary", page_title="Panel de jefatura")
+        context.update(
+            {
+                "worker_count": user_model.objects.filter(
+                    is_staff=False, is_superuser=False
+                ).count(),
+                "active_count": user_model.objects.filter(
+                    is_staff=False, is_superuser=False, is_active=True
+                ).count(),
+                "today_activity_count": ActivityLog.objects.filter(
+                    created_at__date=today
+                ).count(),
+                "today_forecast_count": DemandForecast.objects.filter(
+                    created_at__date=today
+                ).count(),
+                "recent_workers": _worker_queryset()[:5],
+                "recent_activities": ActivityLog.objects.select_related("user")[:8],
+            }
         )
+        return render(request, self.template_name, context)
+
+
+class BossWorkersView(BossRequiredMixin, View):
+    template_name = "accounts/boss_workers.html"
+
+    def get(self, request):
+        search = request.GET.get("buscar", "").strip()
+        workers = _worker_queryset()
         if search:
             workers = workers.filter(
                 Q(first_name__icontains=search)
                 | Q(last_name__icontains=search)
                 | Q(email__icontains=search)
+                | Q(operator_profile__zone__name__icontains=search)
+            )
+        context = _boss_context(active_section="workers", page_title="Personal")
+        context.update({"workers": workers, "search": search})
+        return render(request, self.template_name, context)
+
+
+class BossWorkerCreateView(BossRequiredMixin, View):
+    template_name = "accounts/boss_worker_form.html"
+
+    def get(self, request):
+        return self._render(request, InstitutionalRegistrationForm())
+
+    def post(self, request):
+        form = InstitutionalRegistrationForm(request.POST)
+        credentials = None
+        if form.is_valid():
+            worker, credentials = form.save(created_by=request.user)
+            log_activity(
+                request,
+                action=ActivityLog.Action.USER_CREATED,
+                module="Control de personal",
+                description=f"Creó la cuenta de {worker.get_full_name()}.",
+                metadata={
+                    "worker_id": worker.pk,
+                    "worker_email": worker.email,
+                    "zone": worker.operator_profile.zone.name,
+                },
+            )
+            form = InstitutionalRegistrationForm()
+        return self._render(request, form, credentials=credentials)
+
+    def _render(self, request, form, *, credentials=None):
+        context = _boss_context(active_section="create", page_title="Nueva cuenta")
+        context.update({"registration_form": form, "credentials": credentials})
+        return render(request, self.template_name, context)
+
+
+class BossWorkerDetailView(BossRequiredMixin, View):
+    template_name = "accounts/boss_worker_detail.html"
+
+    def get(self, request, pk):
+        worker = _get_worker(pk)
+        return self._render(request, worker, WorkerEditForm(user=worker))
+
+    def post(self, request, pk):
+        worker = _get_worker(pk)
+        action = request.POST.get("action")
+        credentials = None
+        form = WorkerEditForm(request.POST if action == "update_worker" else None, user=worker)
+
+        if action == "update_worker" and form.is_valid():
+            form.save()
+            log_activity(
+                request,
+                action=ActivityLog.Action.PROFILE_UPDATED,
+                module="Control de personal",
+                description=f"Actualizó el perfil de {worker.get_full_name()}.",
+                metadata={"worker_id": worker.pk, "zone": worker.operator_profile.zone.name},
+            )
+            worker = _get_worker(pk)
+            form = WorkerEditForm(user=worker)
+        elif action == "toggle_worker":
+            worker.is_active = not worker.is_active
+            worker.save(update_fields=("is_active",))
+            state = "activó" if worker.is_active else "bloqueó"
+            log_activity(
+                request,
+                action=ActivityLog.Action.STATUS_CHANGED,
+                module="Control de personal",
+                description=f"{state.capitalize()} la cuenta de {worker.get_full_name()}.",
+                metadata={"worker_id": worker.pk, "active": worker.is_active},
+            )
+        elif action == "reset_password":
+            profile = worker.operator_profile
+            password = generate_initial_password(profile.paternal_surname)
+            worker.set_password(password)
+            worker.save(update_fields=("password",))
+            credentials = {"email": worker.email, "password": password}
+            log_activity(
+                request,
+                action=ActivityLog.Action.PASSWORD_RESET,
+                module="Control de personal",
+                description=f"Restableció la contraseña de {worker.get_full_name()}.",
+                metadata={"worker_id": worker.pk},
             )
 
+        return self._render(request, worker, form, credentials=credentials)
+
+    def _render(self, request, worker, form, *, credentials=None):
+        context = _boss_context(active_section="workers", page_title="Detalle del trabajador")
+        context.update(
+            {
+                "worker": worker,
+                "worker_form": form,
+                "credentials": credentials,
+                "recent_activities": worker.h2optima_activity.all()[:10],
+            }
+        )
+        return render(request, self.template_name, context)
+
+
+class BossActivityView(BossRequiredMixin, View):
+    template_name = "accounts/boss_activity.html"
+
+    def get(self, request):
+        context = _boss_context(active_section="activity", page_title="Actividad")
+        context["activities"] = ActivityLog.objects.select_related("user")[:200]
+        return render(request, self.template_name, context)
+
+
+class BossTodayForecastsView(BossRequiredMixin, View):
+    template_name = "accounts/boss_forecasts.html"
+
+    def get(self, request):
         today = timezone.localdate()
-        context = {
-            "registration_form": registration_form
-            or InstitutionalRegistrationForm(),
-            "credentials": credentials,
-            "workers": workers,
-            "activities": ActivityLog.objects.select_related("user")[:80],
-            "search": search,
-            "worker_count": user_model.objects.filter(
-                is_staff=False, is_superuser=False
-            ).count(),
-            "active_count": user_model.objects.filter(
-                is_staff=False, is_superuser=False, is_active=True
-            ).count(),
-            "today_activity_count": ActivityLog.objects.filter(
-                created_at__date=today
-            ).count(),
-            "today_forecast_count": ActivityLog.objects.filter(
-                created_at__date=today,
-                action=ActivityLog.Action.FORECAST,
-            ).count(),
-        }
+        forecasts = DemandForecast.objects.filter(created_at__date=today).select_related(
+            "created_by", "zone"
+        )
+        context = _boss_context(
+            active_section="forecasts",
+            page_title="Pronósticos de hoy",
+            page_eyebrow="Supervisión de resultados",
+        )
+        context.update(
+            {
+                "forecasts": forecasts,
+                "forecast_scope": "today",
+                "forecast_date": today,
+            }
+        )
+        return render(request, self.template_name, context)
+
+
+class BossWorkerForecastsView(BossRequiredMixin, View):
+    template_name = "accounts/boss_forecasts.html"
+
+    def get(self, request, pk):
+        worker = _get_worker(pk)
+        forecasts = worker.demand_forecasts.select_related("created_by", "zone")
+        context = _boss_context(
+            active_section="workers",
+            page_title=f"Pronósticos de {worker.get_full_name()}",
+            page_eyebrow="Historial individual",
+        )
+        context.update(
+            {
+                "forecasts": forecasts,
+                "forecast_scope": "worker",
+                "worker": worker,
+            }
+        )
         return render(request, self.template_name, context)
 
 

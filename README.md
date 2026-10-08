@@ -34,6 +34,10 @@ proyecto **no controla válvulas ni sustituye decisiones del organismo operador*
 - Acceso institucional separado para trabajadores y jefatura.
 - Generación automática de correo `@jiquilpan.gob.mx` y contraseña inicial.
 - Panel de jefatura para cuentas, credenciales y bitácora de actividad.
+- Navegación de jefatura separada para resumen, personal, actividad y altas.
+- Edición, bloqueo y restablecimiento seguro de credenciales por trabajador.
+- Región operativa asignada a cada trabajador con acceso limitado a esa zona.
+- Consulta independiente de pronósticos diarios y del historial de cada trabajador.
 - Panel, metodología y API de predicción protegidos mediante roles.
 - Panel web con navegación independiente para pronóstico y metodología.
 - Pronóstico automático usando zona y fecha como entradas del operador.

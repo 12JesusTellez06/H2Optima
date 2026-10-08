@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.accounts.models import ActivityLog
+from apps.accounts.models import ActivityLog, OperatorProfile
 from apps.forecasting.models import DemandForecast
 from apps.geography.models import Zone
 from apps.telemetry.models import TelemetryReading
@@ -22,6 +22,11 @@ class DemandPredictionAPITests(TestCase):
         )
         self.client.force_authenticate(self.user)
         self.zone = Zone.objects.create(code="JIQ-CEN", name="Centro", settlement_type="Colonia")
+        OperatorProfile.objects.create(
+            user=self.user,
+            paternal_surname="Operador",
+            zone=self.zone,
+        )
         self.target_date = timezone.localdate() + timedelta(days=1)
         self.payload = {"fecha": self.target_date.isoformat(), "zona": self.zone.code}
         for days_ago in range(1, 8):
@@ -76,6 +81,28 @@ class DemandPredictionAPITests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("zona", response.data)
 
+    def test_rejects_a_zone_outside_the_worker_region(self):
+        other_zone = Zone.objects.create(
+            code="JIQ-SEL", name="La Selva", settlement_type="Colonia"
+        )
+        for days_ago in range(1, 8):
+            TelemetryReading.objects.create(
+                zone=other_zone,
+                observed_on=self.target_date - timedelta(days=days_ago),
+                consumption_m3=1200,
+                tank_level_pct=70,
+                supply_hours=10,
+                source="SIMULATED",
+            )
+        response = self.client.post(
+            reverse("predictions:demand"),
+            {"fecha": self.target_date.isoformat(), "zona": other_zone.code},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("región asignada", response.data["detalle"])
+
     @patch("apps.predictions.views.build_automatic_features")
     @patch("apps.predictions.views.get_prediction_service")
     def test_manual_mode_uses_operator_values(self, service_factory, feature_builder):
@@ -127,7 +154,12 @@ class DashboardTests(TestCase):
 
     def test_navigation_uses_separate_pages(self):
         self.client.force_login(self.user)
-        Zone.objects.create(code="JIQ-SEL", name="La Selva", settlement_type="Colonia")
+        zone = Zone.objects.create(code="JIQ-SEL", name="La Selva", settlement_type="Colonia")
+        OperatorProfile.objects.create(
+            user=self.user,
+            paternal_surname="Operador",
+            zone=zone,
+        )
         root = self.client.get(reverse("dashboard:home"))
         forecast = self.client.get(reverse("dashboard:forecast"))
         methodology = self.client.get(reverse("dashboard:methodology"))
