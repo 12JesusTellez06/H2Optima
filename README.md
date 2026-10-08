@@ -126,11 +126,11 @@ archivos. El iniciador aplica migraciones, espera hasta que Django responda y so
 entonces abre el navegador. No cierres su ventana mientras utilices el sistema.
 En Windows, el iniciador utiliza `.venv-windows` cuando existe y conserva `.venv`
 como alternativa para otros equipos.
-La dirección estable del proyecto es <http://127.0.0.1:8080/>. Si prefieres
+La dirección estable del proyecto en este equipo es <http://[::1]:8080/>. Si prefieres
 iniciarlo manualmente, usa:
 
 ```powershell
-.\.venv\Scripts\python.exe -u backend\manage.py runserver 127.0.0.1:8080 --noreload --no-color
+.\.venv-windows\Scripts\python.exe -u backend\manage.py runserver "[::1]:8080" --ipv6 --noreload --no-color
 ```
 
 Si Windows bloquea la conexión local aunque Django haya iniciado, ejecuta una sola
@@ -140,12 +140,12 @@ del proyecto, el puerto 8080 y tráfico local entre `127.0.0.1` y `127.0.0.1`.
 
 Rutas disponibles:
 
-- Acceso institucional: <http://127.0.0.1:8080/cuenta/acceso/>
-- Panel protegido de jefatura: <http://127.0.0.1:8080/cuenta/jefatura/>
-- Aplicación protegida: <http://127.0.0.1:8080/pronostico/>
-- Metodología e historial: <http://127.0.0.1:8080/metodologia/>
-- Administración Django: <http://127.0.0.1:8080/admin/>
-- Salud de la API: <http://127.0.0.1:8080/api/v1/health/>
+- Acceso institucional: <http://[::1]:8080/cuenta/acceso/>
+- Panel protegido de jefatura: <http://[::1]:8080/cuenta/jefatura/>
+- Aplicación protegida: <http://[::1]:8080/pronostico/>
+- Metodología e historial: <http://[::1]:8080/metodologia/>
+- Administración Django: <http://[::1]:8080/admin/>
+- Salud de la API: <http://[::1]:8080/api/v1/health/>
 
 ### Crear la primera cuenta de jefe
 

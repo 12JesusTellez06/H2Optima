@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 import time
@@ -36,10 +37,14 @@ def main() -> int:
 
     project_root = Path(__file__).resolve().parent.parent
     manage_py = project_root / "backend" / "manage.py"
-    address = f"127.0.0.1:{args.port}"
-    base_url = f"http://{address}"
+    address = f"[::1]:{args.port}"
+    base_url = f"http://[::1]:{args.port}"
     access_url = f"{base_url}/cuenta/acceso/"
     health_url = f"{base_url}/api/v1/health/"
+
+    # Se establece solo para este proceso. Evita depender del IPv4 local cuando
+    # Windows tiene una regla o filtro que bloquea 127.0.0.1.
+    os.environ["DJANGO_ALLOWED_HOSTS"] = "localhost,127.0.0.1,[::1]"
 
     print("Preparando la base de datos...", flush=True)
     migration = subprocess.run(
@@ -59,6 +64,7 @@ def main() -> int:
             str(manage_py),
             "runserver",
             address,
+            "--ipv6",
             "--noreload",
             "--no-color",
         ],
