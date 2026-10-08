@@ -24,6 +24,7 @@ INSTALLED_APPS = [
     "apps.forecasting",
     "apps.predictions",
     "apps.dashboard",
+    "apps.accounts",
 ]
 
 MIDDLEWARE = [
@@ -78,6 +79,10 @@ MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+LOGIN_URL = "accounts:access"
+LOGIN_REDIRECT_URL = "dashboard:forecast"
+LOGOUT_REDIRECT_URL = "accounts:access"
 
 H2OPTIMA_MODEL_PATH = env(
     "H2OPTIMA_MODEL_PATH",

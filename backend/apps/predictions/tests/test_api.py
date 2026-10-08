@@ -1,11 +1,13 @@
 from datetime import timedelta
 from unittest.mock import Mock, patch
 
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.accounts.models import ActivityLog
 from apps.forecasting.models import DemandForecast
 from apps.geography.models import Zone
 from apps.telemetry.models import TelemetryReading
@@ -14,6 +16,11 @@ from apps.telemetry.models import TelemetryReading
 class DemandPredictionAPITests(TestCase):
     def setUp(self):
         self.client = APIClient()
+        self.user = get_user_model().objects.create_user(
+            username="operador@jiquilpan.gob.mx",
+            password="Temporal@",
+        )
+        self.client.force_authenticate(self.user)
         self.zone = Zone.objects.create(code="JIQ-CEN", name="Centro", settlement_type="Colonia")
         self.target_date = timezone.localdate() + timedelta(days=1)
         self.payload = {"fecha": self.target_date.isoformat(), "zona": self.zone.code}
@@ -55,6 +62,12 @@ class DemandPredictionAPITests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["demanda_predicha_m3"], 1400.0)
         self.assertEqual(DemandForecast.objects.count(), 1)
+        self.assertEqual(DemandForecast.objects.get().created_by, self.user)
+        self.assertTrue(
+            ActivityLog.objects.filter(
+                user=self.user, action=ActivityLog.Action.FORECAST
+            ).exists()
+        )
         feature_builder.assert_called_once_with(self.zone, self.target_date)
 
     def test_rejects_unknown_zone(self):
@@ -93,7 +106,27 @@ class DemandPredictionAPITests(TestCase):
 
 
 class DashboardTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="operador@jiquilpan.gob.mx",
+            password="Temporal@",
+        )
+
+    def test_dashboard_requires_an_authenticated_operator(self):
+        response = self.client.get(reverse("dashboard:forecast"))
+
+        self.assertRedirects(
+            response,
+            f"{reverse('accounts:access')}?next={reverse('dashboard:forecast')}",
+        )
+
+    def test_home_opens_access_for_anonymous_user(self):
+        response = self.client.get(reverse("dashboard:home"))
+
+        self.assertRedirects(response, reverse("accounts:access"))
+
     def test_navigation_uses_separate_pages(self):
+        self.client.force_login(self.user)
         Zone.objects.create(code="JIQ-SEL", name="La Selva", settlement_type="Colonia")
         root = self.client.get(reverse("dashboard:home"))
         forecast = self.client.get(reverse("dashboard:forecast"))

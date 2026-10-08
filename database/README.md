@@ -1,23 +1,40 @@
-# Base de datos en Docker
+# Base de datos PostgreSQL 18
 
-PostgreSQL 16 con PostGIS es la unica base de datos de H2Optima. La interfaz y el modelo de IA se ejecutan fuera del contenedor; se comunican con PostgreSQL por `127.0.0.1:5432`.
+H2Optima utiliza la instalación local de PostgreSQL 18.6 x64. Django, la
+interfaz y la IA se ejecutan fuera del servidor y se conectan con los valores de
+`.env`.
 
-Django usa el backend PostgreSQL estandar porque los modelos actuales no contienen columnas geometricas. La extension PostGIS queda habilitada en el servidor para incorporar poligonos y coordenadas posteriormente sin instalar GDAL en Windows.
+## Conexión activa
 
-- `docker/init/`: extensiones SQL aplicadas al crear por primera vez el volumen.
-- `schema/`: modelo entidad-relacion y documentacion tecnica.
-- `seeds/`: catalogos versionados; la carga ejecutable esta en el comando Django `seed_jiquilpan`.
+- servidor: `localhost`;
+- IP: `127.0.0.1`;
+- puerto: `5433`;
+- base: `h2optima`;
+- usuario de la aplicación: `h2optima`;
+- servicio de Windows: `postgresql-x64-18`;
+- administrador gráfico: pgAdmin 4.
 
-Los datos reales del motor viven en el volumen Docker `h2optima_postgres_data`, no dentro de `frontend/`, `backend/` ni en un archivo SQLite.
+El usuario `postgres` se reserva para administración. La aplicación usa el rol
+separado `h2optima`, con acceso únicamente a su propia base.
 
-## Comandos
+## Carpetas
 
-```powershell
-docker compose up -d db
-docker compose ps
-docker compose logs -f db
-docker compose stop db
-```
+- `schema/`: modelo entidad-relación y documentación técnica;
+- `seeds/`: catálogos versionados;
+- `docker/`: inicialización de la alternativa opcional con Docker.
 
-Para borrar la base completa se tendria que eliminar deliberadamente el volumen. `docker compose stop` y `docker compose down` no borran los datos.
+Las cuentas institucionales viven en `auth_user`. Consulta
+`schema/USUARIOS.md` para conocer sus columnas y la consulta SQL segura.
 
+## Consulta en pgAdmin
+
+Despliega `Servers > PostgreSQL 18 > Databases > h2optima > Schemas > public >
+Tables`. Si la base no aparece inmediatamente, usa **Refresh** sobre
+`Databases`.
+
+## Alternativa Docker
+
+`docker-compose.yml` se conserva para pruebas aisladas. Usa el puerto anfitrión
+`5432` mediante `POSTGRES_DOCKER_PORT`, por lo que no interfiere con PostgreSQL
+18 en el puerto `5433`. No deben ejecutarse ambas bases como si fueran la misma:
+la conexión activa siempre es la indicada en `.env`.

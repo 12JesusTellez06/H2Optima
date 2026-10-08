@@ -2,6 +2,14 @@ from django.db import models
 
 
 class DemandForecast(models.Model):
+    created_by = models.ForeignKey(
+        "auth.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="demand_forecasts",
+        verbose_name="creado por",
+    )
     zone = models.ForeignKey(
         "geography.Zone", on_delete=models.PROTECT, related_name="demand_forecasts"
     )

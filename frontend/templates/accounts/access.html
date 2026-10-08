@@ -1,0 +1,104 @@
+{% load static %}
+<!doctype html>
+<html lang="es-MX">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Acceso institucional de H2Optima Jiquilpan.">
+    <title>Acceso institucional | H2Optima</title>
+    <link rel="icon" href="{% static 'img/h2optima-logo.png' %}" type="image/png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/auth.css' %}">
+</head>
+<body>
+    <main class="access-layout">
+        <section class="access-story" aria-labelledby="access-heading">
+            <div class="access-story__shade"></div>
+            <div class="access-story__content">
+                <a class="access-brand" href="{% url 'accounts:access' %}" aria-label="H2Optima">
+                    <img src="{% static 'img/h2optima-logo.png' %}" alt="" width="62" height="62">
+                    <span><strong>H2Optima</strong><small>Jiquilpan de Juárez</small></span>
+                </a>
+                <div class="story-copy">
+                    <p class="eyebrow">Acceso institucional</p>
+                    <h1>Información hídrica para decisiones responsables.</h1>
+                    <p>Los trabajadores operan los pronósticos. Jefatura administra las cuentas y supervisa la trazabilidad del sistema.</p>
+                </div>
+                <div class="security-note"><span>●</span> Accesos protegidos y actividad registrada</div>
+            </div>
+        </section>
+
+        <section class="access-panel">
+            <div class="access-panel__inner">
+                <div class="mobile-brand">
+                    <img src="{% static 'img/h2optima-logo.png' %}" alt="" width="52" height="52">
+                    <strong>H2Optima</strong>
+                </div>
+                <div class="panel-intro">
+                    <p class="eyebrow">Portal institucional</p>
+                    <h2>Selecciona tu tipo de acceso</h2>
+                    <p>El trabajador entra al sistema operativo; el jefe accede al control de personal y la bitácora.</p>
+                </div>
+
+                <div class="wrapper">
+                    <div class="card-switch">
+                        <label class="switch" for="access-toggle">
+                            <input id="access-toggle" class="toggle" type="checkbox" {% if active_panel == 'boss' %}checked{% endif %}>
+                            <span class="slider" aria-hidden="true"></span>
+                            <span class="card-side" aria-hidden="true"></span>
+                            <span class="switch-label switch-label--login">Trabajador</span>
+                            <span class="switch-label switch-label--register">Jefe</span>
+                        </label>
+
+                        <div class="flip-card__inner{% if active_panel == 'boss' %} is-register{% endif %}" id="access-card">
+                            <section class="flip-card__front" aria-labelledby="worker-title">
+                                <div class="card-heading">
+                                    <span class="card-number">01</span>
+                                    <div><h3 id="worker-title">Acceso de trabajador</h3><p>Pronósticos, metodología e historial.</p></div>
+                                </div>
+                                {% if worker_login_form.non_field_errors %}<div class="form-alert" role="alert">{{ worker_login_form.non_field_errors|striptags }}</div>{% endif %}
+                                <form method="post" class="flip-card__form" novalidate>
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="worker_login">
+                                    <label for="{{ worker_login_form.username.id_for_label }}">Correo institucional</label>
+                                    {{ worker_login_form.username }}
+                                    {% for error in worker_login_form.username.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                                    <label for="{{ worker_login_form.password.id_for_label }}">Contraseña</label>
+                                    <div class="password-field">{{ worker_login_form.password }}<button type="button" class="password-toggle" data-password-toggle aria-label="Mostrar contraseña">Ver</button></div>
+                                    {% for error in worker_login_form.password.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                                    <button class="flip-card__btn" type="submit"><span>Entrar al sistema</span><b>→</b></button>
+                                </form>
+                                <p class="form-footnote">Tu cuenta y contraseña son generadas por la jefatura.</p>
+                            </section>
+
+                            <section class="flip-card__back" aria-labelledby="boss-title">
+                                <div class="card-heading">
+                                    <span class="card-number">02</span>
+                                    <div><h3 id="boss-title">Acceso de jefe</h3><p>Personal, credenciales y supervisión.</p></div>
+                                </div>
+                                <div class="boss-access-note"><strong>Panel protegido</strong><span>Solo las cuentas autorizadas como jefe pueden ingresar.</span></div>
+                                {% if boss_login_form.non_field_errors %}<div class="form-alert" role="alert">{{ boss_login_form.non_field_errors|striptags }}</div>{% endif %}
+                                <form method="post" class="flip-card__form" novalidate>
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="boss_login">
+                                    <label for="{{ boss_login_form.username.id_for_label }}">Correo de jefatura</label>
+                                    {{ boss_login_form.username }}
+                                    {% for error in boss_login_form.username.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                                    <label for="{{ boss_login_form.password.id_for_label }}">Contraseña</label>
+                                    <div class="password-field">{{ boss_login_form.password }}<button type="button" class="password-toggle" data-password-toggle aria-label="Mostrar contraseña">Ver</button></div>
+                                    {% for error in boss_login_form.password.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                                    <button class="flip-card__btn" type="submit"><span>Abrir panel de control</span><b>→</b></button>
+                                </form>
+                                <p class="form-footnote">Los intentos de acceso quedan registrados en la bitácora.</p>
+                            </section>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+    <script src="{% static 'js/h2optima-auth.js' %}" defer></script>
+</body>
+</html>

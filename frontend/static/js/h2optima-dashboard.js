@@ -8,6 +8,7 @@ const manualFields = document.querySelector("#manual-fields");
 const modeInputs = document.querySelectorAll("input[name='modo']");
 const autoBadge = document.querySelector(".auto-badge");
 const automationList = document.querySelector(".automation-list");
+const csrfToken = document.querySelector("meta[name='csrf-token']")?.content;
 
 function localISO(date) {
     const year = date.getFullYear();
@@ -97,7 +98,10 @@ form.addEventListener("submit", async (event) => {
         const payload = Object.fromEntries(new FormData(form));
         const response = await fetch("/api/v1/predicciones/demanda/", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": csrfToken,
+            },
             body: JSON.stringify(payload),
         });
         const data = await response.json();

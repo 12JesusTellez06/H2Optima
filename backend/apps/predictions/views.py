@@ -1,7 +1,10 @@
 from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.activity import log_activity
+from apps.accounts.models import ActivityLog
 from apps.forecasting.models import DemandForecast
 
 from .automation import InsufficientHistoryError, build_automatic_features
@@ -13,8 +16,7 @@ from .services import ModelArtifactError, get_prediction_service
 
 
 class ModelStatusAPIView(APIView):
-    authentication_classes = ()
-    permission_classes = ()
+    permission_classes = (IsAuthenticated,)
 
     def get(self, request):
         try:
@@ -27,8 +29,7 @@ class ModelStatusAPIView(APIView):
 
 
 class DemandPredictionAPIView(APIView):
-    authentication_classes = ()
-    permission_classes = ()
+    permission_classes = (IsAuthenticated,)
 
     def post(self, request):
         manual_mode = request.data.get("modo") == "manual"
@@ -38,7 +39,16 @@ class DemandPredictionAPIView(APIView):
             else AutomaticPredictionInputSerializer
         )
         serializer = serializer_class(data=request.data)
-        serializer.is_valid(raise_exception=True)
+        if not serializer.is_valid():
+            log_activity(
+                request,
+                action=ActivityLog.Action.FORECAST,
+                module="Pronóstico",
+                description="Intentó generar un pronóstico con datos inválidos.",
+                successful=False,
+                metadata={"errors": serializer.errors},
+            )
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         zone = serializer.validated_data["zona"]
         target_date = serializer.validated_data["fecha"]
         try:
@@ -60,11 +70,26 @@ class DemandPredictionAPIView(APIView):
             service = get_prediction_service()
             result = service.predict(values)
         except ModelArtifactError as error:
+            log_activity(
+                request,
+                action=ActivityLog.Action.FORECAST,
+                module="Pronóstico",
+                description="El pronóstico no se generó porque el modelo no está disponible.",
+                successful=False,
+            )
             return Response(
                 {"detalle": str(error)},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         except InsufficientHistoryError as error:
+            log_activity(
+                request,
+                action=ActivityLog.Action.FORECAST,
+                module="Pronóstico",
+                description=f"No se generó el pronóstico para {zone.name}: historial insuficiente.",
+                successful=False,
+                metadata={"zone": zone.name, "target_date": target_date.isoformat()},
+            )
             return Response(
                 {"detalle": str(error)}, status=status.HTTP_422_UNPROCESSABLE_ENTITY
             )
@@ -75,6 +100,7 @@ class DemandPredictionAPIView(APIView):
             for key, value in values.items()
         }
         forecast = DemandForecast.objects.create(
+            created_by=request.user,
             zone=zone,
             target_date=target_date,
             predicted_demand_m3=result["demanda_predicha_m3"],
@@ -99,4 +125,19 @@ class DemandPredictionAPIView(APIView):
         }
         result["variables_automaticas"] = result["variables_utilizadas"]
         result["procedencia"] = provenance
+        log_activity(
+            request,
+            action=ActivityLog.Action.FORECAST,
+            module="Pronóstico",
+            description=(
+                f"Generó el pronóstico #{forecast.pk} para {zone.name} "
+                f"en modo {'manual' if manual_mode else 'automático'}."
+            ),
+            metadata={
+                "forecast_id": forecast.pk,
+                "zone": zone.name,
+                "target_date": target_date.isoformat(),
+                "mode": "manual" if manual_mode else "automatico",
+            },
+        )
         return Response(result, status=status.HTTP_200_OK)

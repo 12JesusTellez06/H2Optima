@@ -1,0 +1,108 @@
+{% load static %}
+<!doctype html>
+<html lang="es-MX">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Panel de jefatura de H2Optima.">
+    <title>Panel de jefatura | H2Optima</title>
+    <link rel="icon" href="{% static 'img/h2optima-logo.png' %}" type="image/png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/boss-dashboard.css' %}">
+</head>
+<body>
+    <aside class="boss-sidebar">
+        <a class="boss-brand" href="{% url 'accounts:boss_dashboard' %}">
+            <img src="{% static 'img/h2optima-logo.png' %}" alt="" width="48" height="48">
+            <span><strong>H2Optima</strong><small>Jefatura</small></span>
+        </a>
+        <nav aria-label="Secciones del panel">
+            <a class="active" href="#resumen"><i>⌂</i> Resumen</a>
+            <a href="#personal"><i>◎</i> Personal</a>
+            <a href="#actividad"><i>↻</i> Actividad</a>
+            <a href="#nuevo"><i>＋</i> Nueva cuenta</a>
+        </nav>
+        <div class="sidebar-foot">
+            <a href="{% url 'dashboard:forecast' %}">Ir al sistema operativo <span>→</span></a>
+            <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit">Cerrar sesión</button></form>
+        </div>
+    </aside>
+
+    <main class="boss-main">
+        <header class="boss-header">
+            <div><p>Centro de supervisión</p><h1>Panel de jefatura</h1></div>
+            <div class="boss-identity"><span>{{ request.user.first_name|default:"Jefe"|slice:":1" }}</span><div><strong>{{ request.user.get_full_name|default:request.user.username }}</strong><small>Administrador autorizado</small></div></div>
+        </header>
+
+        <section id="resumen" class="summary-grid" aria-label="Resumen de operación">
+            <article><span class="metric-icon blue">◎</span><div><small>Trabajadores registrados</small><strong>{{ worker_count }}</strong><em>{{ active_count }} cuentas activas</em></div></article>
+            <article><span class="metric-icon teal">↻</span><div><small>Actividad de hoy</small><strong>{{ today_activity_count }}</strong><em>eventos en bitácora</em></div></article>
+            <article><span class="metric-icon violet">⌁</span><div><small>Pronósticos de hoy</small><strong>{{ today_forecast_count }}</strong><em>resultados trazables</em></div></article>
+        </section>
+
+        <div class="boss-columns">
+            <section id="personal" class="boss-card workers-card">
+                <div class="card-title">
+                    <div><p>Equipo operativo</p><h2>Control de trabajadores</h2></div>
+                    <form method="get" class="worker-search"><input type="search" name="buscar" value="{{ search }}" placeholder="Buscar persona o correo"><button type="submit">Buscar</button></form>
+                </div>
+                <div class="table-scroll">
+                    <table>
+                        <thead><tr><th>Trabajador</th><th>Estado</th><th>Última actividad</th><th>Pronósticos</th><th>Acciones</th></tr></thead>
+                        <tbody>
+                        {% for worker in workers %}
+                            <tr>
+                                <td><div class="person-cell"><span>{{ worker.first_name|slice:":1" }}{{ worker.last_name|slice:":1" }}</span><div><strong>{{ worker.get_full_name|default:"Sin nombre" }}</strong><small>{{ worker.email|default:worker.username }}</small></div></div></td>
+                                <td>{% if worker.is_active %}<span class="state active">Activo</span>{% else %}<span class="state blocked">Bloqueado</span>{% endif %}</td>
+                                <td><strong class="date-text">{% if worker.last_activity_at %}{{ worker.last_activity_at|date:"d M Y · H:i" }}{% else %}Sin actividad{% endif %}</strong><small class="muted-line">{{ worker.activity_count }} eventos</small></td>
+                                <td><strong>{{ worker.forecast_count }}</strong></td>
+                                <td><div class="row-actions">
+                                    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reset_password"><input type="hidden" name="worker_id" value="{{ worker.pk }}"><button class="small-button" type="submit">Nueva contraseña</button></form>
+                                    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle_worker"><input type="hidden" name="worker_id" value="{{ worker.pk }}"><button class="small-button {% if worker.is_active %}danger{% endif %}" type="submit">{% if worker.is_active %}Bloquear{% else %}Activar{% endif %}</button></form>
+                                </div></td>
+                            </tr>
+                        {% empty %}<tr><td colspan="5" class="empty-table">No hay trabajadores que coincidan con la búsqueda.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <aside id="nuevo" class="boss-card create-card">
+                <div class="card-title"><div><p>Alta controlada</p><h2>Generar cuenta</h2></div></div>
+                {% if credentials %}
+                    <div class="credentials-box" role="status">
+                        <strong>Credenciales generadas</strong>
+                        <small>Se muestran una sola vez. Entrégalas de forma segura.</small>
+                        <label>Correo</label><div><code>{{ credentials.email }}</code><button type="button" data-copy="{{ credentials.email }}">Copiar</button></div>
+                        <label>Contraseña</label><div><code>{{ credentials.password }}</code><button type="button" data-copy="{{ credentials.password }}">Copiar</button></div>
+                    </div>
+                {% endif %}
+                <form method="post" class="create-form" novalidate>
+                    {% csrf_token %}<input type="hidden" name="action" value="create_worker">
+                    <label for="{{ registration_form.given_names.id_for_label }}">Nombre(s)</label>{{ registration_form.given_names }}{% for error in registration_form.given_names.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                    <label for="{{ registration_form.paternal_surname.id_for_label }}">Apellido paterno</label>{{ registration_form.paternal_surname }}{% for error in registration_form.paternal_surname.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                    <label for="{{ registration_form.maternal_surname.id_for_label }}">Apellido materno</label>{{ registration_form.maternal_surname }}{% for error in registration_form.maternal_surname.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                    <div class="rule-note"><b>Generación automática</b><span>Correo institucional único y contraseña basada en el apellido paterno.</span></div>
+                    <button class="primary-button" type="submit">Crear trabajador <span>＋</span></button>
+                </form>
+            </aside>
+        </div>
+
+        <section id="actividad" class="boss-card activity-card">
+            <div class="card-title"><div><p>Auditoría</p><h2>Actividad reciente</h2></div><span class="live-badge"><i></i> Registro activo</span></div>
+            <div class="activity-list">
+                {% for activity in activities %}
+                    <article>
+                        <span class="activity-mark {% if not activity.successful %}failed{% endif %}">{% if activity.successful %}✓{% else %}!{% endif %}</span>
+                        <div><strong>{{ activity.user.get_full_name|default:activity.user.username|default:"Usuario desconocido" }}</strong><p>{{ activity.description }}</p><small>{{ activity.module }} · {{ activity.created_at|date:"d M Y, H:i:s" }}{% if activity.ip_address %} · IP {{ activity.ip_address }}{% endif %}</small></div>
+                        <em>{{ activity.get_action_display }}</em>
+                    </article>
+                {% empty %}<div class="empty-activity">La bitácora todavía no contiene actividad.</div>{% endfor %}
+            </div>
+        </section>
+    </main>
+    <script src="{% static 'js/h2optima-auth.js' %}" defer></script>
+</body>
+</html>

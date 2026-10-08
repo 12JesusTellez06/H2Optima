@@ -19,7 +19,12 @@
             <span><strong>H2Optima</strong><small>Inteligencia hídrica · Jiquilpan</small></span>
         </a>
         <nav aria-label="Navegación principal"><a href="{% url 'dashboard:forecast' %}">Pronóstico</a><a class="nav-active" href="{% url 'dashboard:methodology' %}">Metodología</a></nav>
-        <div class="status-chip status-ready"><i></i> Proceso documentado</div>
+        <div class="topbar-actions">
+            {% if request.user.is_staff %}<a class="boss-link" href="{% url 'accounts:boss_dashboard' %}">Panel de jefe</a>{% endif %}
+            <div class="status-chip status-ready"><i></i> Proceso documentado</div>
+            <span class="operator-chip" title="{{ request.user.get_full_name|default:request.user.username }}">{{ request.user.first_name|default:"Operador" }}</span>
+            <form method="post" action="{% url 'accounts:logout' %}" class="logout-form">{% csrf_token %}<button type="submit">Salir</button></form>
+        </div>
     </header>
 
     <main>
