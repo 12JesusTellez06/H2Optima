@@ -133,6 +133,11 @@ iniciarlo manualmente, usa:
 .\.venv\Scripts\python.exe -u backend\manage.py runserver 127.0.0.1:8080 --noreload --no-color
 ```
 
+Si Windows bloquea la conexión local aunque Django haya iniciado, ejecuta una sola
+vez `HABILITAR_ACCESO_LOCAL.cmd`, acepta la confirmación de administrador y vuelve
+a abrir `INICIAR_H2OPTIMA.cmd`. La regla creada permite únicamente el ejecutable
+del proyecto, el puerto 8080 y tráfico local entre `127.0.0.1` y `127.0.0.1`.
+
 Rutas disponibles:
 
 - Acceso institucional: <http://127.0.0.1:8080/cuenta/acceso/>
