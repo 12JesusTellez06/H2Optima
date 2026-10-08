@@ -7,7 +7,8 @@ $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $PythonExecutable = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
 $ManagePy = Join-Path $ProjectRoot "backend\manage.py"
-$BaseUrl = "http://localhost:$Port"
+$BindAddress = "127.0.0.1"
+$BaseUrl = "http://${BindAddress}:$Port"
 $AccessUrl = "$BaseUrl/cuenta/acceso/"
 
 Set-Location $ProjectRoot
@@ -52,7 +53,7 @@ if (-not $NoBrowser) {
 }
 
 try {
-    & $PythonExecutable -u $ManagePy runserver "localhost:$Port" --noreload --no-color
+    & $PythonExecutable -u $ManagePy runserver "${BindAddress}:$Port" --noreload --no-color
 } finally {
     if ($null -ne $BrowserJob) {
         Remove-Job -Job $BrowserJob -Force -ErrorAction SilentlyContinue

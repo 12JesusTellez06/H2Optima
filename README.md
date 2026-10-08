@@ -121,21 +121,22 @@ inicia Django sin el recargador problemático y abre el acceso institucional:
 .\scripts\start_local.ps1
 ```
 
-La dirección estable del proyecto es <http://localhost:8080/>. Si prefieres
+También puedes hacer doble clic en `INICIAR_H2OPTIMA.cmd` desde el Explorador de
+archivos. La dirección estable del proyecto es <http://127.0.0.1:8080/>. Si prefieres
 iniciarlo manualmente, usa:
 
 ```powershell
-.\.venv\Scripts\python.exe -u backend\manage.py runserver localhost:8080 --noreload --no-color
+.\.venv\Scripts\python.exe -u backend\manage.py runserver 127.0.0.1:8080 --noreload --no-color
 ```
 
 Rutas disponibles:
 
-- Acceso institucional: <http://localhost:8080/cuenta/acceso/>
-- Panel protegido de jefatura: <http://localhost:8080/cuenta/jefatura/>
-- Aplicación protegida: <http://localhost:8080/pronostico/>
-- Metodología e historial: <http://localhost:8080/metodologia/>
-- Administración Django: <http://localhost:8080/admin/>
-- Salud de la API: <http://localhost:8080/api/v1/health/>
+- Acceso institucional: <http://127.0.0.1:8080/cuenta/acceso/>
+- Panel protegido de jefatura: <http://127.0.0.1:8080/cuenta/jefatura/>
+- Aplicación protegida: <http://127.0.0.1:8080/pronostico/>
+- Metodología e historial: <http://127.0.0.1:8080/metodologia/>
+- Administración Django: <http://127.0.0.1:8080/admin/>
+- Salud de la API: <http://127.0.0.1:8080/api/v1/health/>
 
 ### Crear la primera cuenta de jefe
 
