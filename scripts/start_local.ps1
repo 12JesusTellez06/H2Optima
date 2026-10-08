@@ -5,7 +5,13 @@ param(
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
-$PythonExecutable = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
+$WindowsVenvPython = Join-Path $ProjectRoot ".venv-windows\Scripts\python.exe"
+$DefaultVenvPython = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
+$PythonExecutable = if (Test-Path -LiteralPath $WindowsVenvPython) {
+    $WindowsVenvPython
+} else {
+    $DefaultVenvPython
+}
 $ManagePy = Join-Path $ProjectRoot "backend\manage.py"
 $BindAddress = "127.0.0.1"
 $BaseUrl = "http://${BindAddress}:$Port"
