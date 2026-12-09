@@ -139,10 +139,15 @@ Cada carpeta de `services/` es un proyecto completo con su `Dockerfile`,
 ## Ejecución
 
 1. Abre Docker Desktop y espera a que diga **Engine running**.
-2. Haz doble clic en **`INICIAR_H2OPTIMA.cmd`**.
+2. Haz doble clic en **`INICIAR_H2OPTIMA.cmd`**. Con eso se abre todo:
+   - Enciende Docker Desktop si está apagado y espera el motor.
    - La primera vez crea `.env` con contraseñas aleatorias y construye las imágenes (varios minutos).
-   - Espera a que los 9 contenedores estén sanos y abre <http://localhost:8080/>.
-3. Para detenerlo: doble clic en **`DETENER_H2OPTIMA.cmd`**.
+   - Inicia los 9 contenedores y espera a que estén sanos.
+   - Abre **una ventana de registros por microservicio** (ms-usuarios, ms-zonas,
+     ms-pronosticos, ms-ia, ms-notificaciones y web). Cerrarlas no apaga nada.
+   - Abre el navegador en el portal, el panel de WhatsApp y la documentación de la IA.
+   - Abre el proyecto en Visual Studio Code.
+3. Para detenerlo: doble clic en **`DETENER_H2OPTIMA.cmd`** (también cierra las ventanas de registros).
 
 Equivalente desde PowerShell:
 
