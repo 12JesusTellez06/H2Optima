@@ -493,9 +493,10 @@ class WhatsAppPortalTests(SimpleTestCase):
             saved = self.client.post(
                 "/cuenta/jefatura/whatsapp/", {"action": "save_number", "whatsapp": "353 999 8877"}
             )
-        self.assertContains(page, "Escanear QR")
+        self.assertContains(page, "Esperando el escaneo")
+        self.assertContains(page, 'id="wa-qr"')
         self.assertContains(page, "Carlos Téllez Ruiz")
-        self.assertContains(page, "Enviado")
+        self.assertContains(page, "Conversación con tu equipo")
         self.assertEqual(qr["Content-Type"], "image/png")
         self.assertContains(saved, "Tu número quedó guardado")
 

@@ -1,4 +1,4 @@
-{% load static %}
+{% load static h2o_extras %}
 <!doctype html>
 <html lang="es-MX">
 <head>
@@ -12,9 +12,10 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/boss-dashboard.css' %}">
     <link rel="stylesheet" href="{% static 'css/whatsapp.css' %}">
+    <link rel="stylesheet" href="{% static 'css/report.css' %}">
     <link rel="stylesheet" href="{% static 'css/session-guard.css' %}">
 </head>
-<body {% include "partials/session_attrs.html" %}>
+<body class="boss-wa" {% include "partials/session_attrs.html" %}>
     <aside class="boss-sidebar">
         <a class="boss-brand" href="{% url 'accounts:boss_dashboard' %}">
             <img src="{% static 'img/h2optima-logo.png' %}" alt="" width="48" height="48">
@@ -37,7 +38,7 @@
     <main class="boss-main">
         <header class="boss-header">
             <div><p>{{ page_eyebrow }}</p><h1>{{ page_title }}</h1></div>
-            <div class="boss-identity"><span>{{ current_user.nombres|default:"Jefe"|slice:":1" }}</span><div><strong>{{ current_user.nombre_completo }}</strong><small>Administrador autorizado</small></div></div>
+            <div class="boss-identity"><span>{{ current_user.nombre_completo|default:"Jefe"|initials }}</span><div><strong>{{ current_user.nombre_completo }}</strong><small>Administrador autorizado</small></div></div>
         </header>
         {% block boss_content %}{% endblock %}
     </main>

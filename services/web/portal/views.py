@@ -580,6 +580,7 @@ def boss_worker_detail(request, pk):
                 if notice["ok"]:
                     zone_form = _zone_form(worker, zones)
 
+    worker_messages = (_optional(api.messages, request, user_id=pk) or [])[:8]
     context = _boss_context(active_section="workers", page_title="Detalle del trabajador")
     context.update(
         {
@@ -591,7 +592,8 @@ def boss_worker_detail(request, pk):
             "message_notice": message_notice,
             "credentials": credentials,
             "recent_activities": api.activity(request, user_id=pk, limit=10),
-            "worker_messages": (_optional(api.messages, request, user_id=pk) or [])[:8],
+            "worker_messages": worker_messages,
+            "worker_groups": _day_groups(worker_messages),
         }
     )
     return render(request, "accounts/boss_worker_detail.html", context)
@@ -600,7 +602,10 @@ def boss_worker_detail(request, pk):
 @boss_required
 def boss_whatsapp(request):
     notice = None
-    number_form = MyWhatsAppForm(initial={"whatsapp": request.h2o_user.get("whatsapp", "")})
+    saved = request.h2o_user.get("whatsapp", "") or ""
+    # En pantalla ya aparece «+52»: se muestran solo los 10 dígitos.
+    local = saved[2:] if len(saved) == 12 and saved.startswith("52") else saved
+    number_form = MyWhatsAppForm(initial={"whatsapp": local})
     if request.method == "POST":
         action = request.POST.get("action")
         try:
@@ -628,7 +633,10 @@ def boss_whatsapp(request):
     status = _optional(api.whatsapp_status, request, default={"estado": "SERVICIO_APAGADO"})
     workers = api.workers(request)
     summary = _optional(api.notifications_summary, request, default={}) or {}
-    reported = set(summary.get("trabajadores_con_reporte_hoy", []))
+    messages = _optional(api.messages, request) or []
+    board = _team_board(request, workers, messages)
+    reported = sum(1 for worker in board if worker["reporte_hoy"])
+    view = request.GET.get("ver", "todos")
     context = _boss_context(
         active_section="whatsapp", page_title="WhatsApp", page_eyebrow="Mensajes con WAHA"
     )
@@ -638,10 +646,12 @@ def boss_whatsapp(request):
             "notice": notice,
             "number_form": number_form,
             "summary": summary,
-            "report_board": [
-                {**worker, "reporte_hoy": worker["id"] in reported} for worker in workers
-            ],
-            "all_messages": (_optional(api.messages, request) or [])[:100],
+            "report_board": board,
+            "reported_count": reported,
+            "progress": round(100 * reported / len(board)) if board else 0,
+            "view": view,
+            "groups": _day_groups(_filtered(messages, REPORT_FILTERS, view)[:100]),
+            "counts": _counts(messages, REPORT_FILTERS),
         }
     )
     return render(request, "accounts/boss_whatsapp.html", context)

@@ -1,53 +1,116 @@
 {% extends "accounts/boss_base.html" %}
+{% load h2o_extras %}
 {% block boss_content %}
-{% if notice %}<div class="wa-notice {% if notice.ok %}ok{% else %}error{% endif %}" role="status">{{ notice.text }}</div>{% endif %}
-<section class="summary-grid" aria-label="Resumen de WhatsApp">
-    <div class="metric-card"><span class="metric-icon teal">✆</span><div><small>Conexión de WhatsApp</small><strong>{% if status.estado == "WORKING" %}Conectado{% elif status.estado == "SCAN_QR_CODE" %}Escanear QR{% elif status.estado == "SIMULADO" %}Simulado{% elif status.estado == "WAHA_APAGADO" or status.estado == "SERVICIO_APAGADO" %}Apagado{% else %}Sin vincular{% endif %}</strong><em>{% if status.numero %}+{{ status.numero }}{% if status.nombre %} · {{ status.nombre }}{% endif %}{% else %}Estado WAHA: {{ status.estado }}{% endif %}</em></div></div>
-    <div class="metric-card"><span class="metric-icon blue">✓</span><div><small>Reportes recibidos hoy</small><strong>{{ summary.reportes_hoy|default:0 }}</strong><em>de {{ report_board|length }} trabajadores</em></div></div>
-    <div class="metric-card"><span class="metric-icon violet">✉</span><div><small>Mensajes de hoy</small><strong>{{ summary.mensajes_hoy|default:0 }}</strong><em>{{ summary.ultimos_7_dias|default:0 }} en los últimos 7 días</em></div></div>
-</section>
+{% if notice %}<div class="rx-toast {% if notice.ok %}ok{% else %}error{% endif %}" role="status">{{ notice.text }}</div>{% endif %}
 
-<section class="wa-grid">
-    <section class="boss-card">
-        <div class="card-title"><div><p>WAHA</p><h2>Vincular el celular que envía los mensajes</h2></div>
-            {% if status.estado == "WORKING" %}<span class="wa-chip ok">Conectado</span>{% elif status.estado == "SCAN_QR_CODE" or status.estado == "STARTING" %}<span class="wa-chip wait">Esperando QR</span>{% elif status.estado == "SIMULADO" %}<span class="wa-chip sim">Modo simulado</span>{% else %}<span class="wa-chip off">{{ status.estado }}</span>{% endif %}
+{% with estado=status.estado %}
+<section class="bw-hero {% if estado == 'WORKING' %}is-on{% elif estado == 'SIMULADO' %}is-sim{% else %}is-off{% endif %}" aria-label="Estado de WhatsApp">
+    <div class="bw-hero__status">
+        <div class="bw-phone-icon" aria-hidden="true"><span>✆</span><i></i></div>
+        <div>
+            <p class="bw-kicker">Conexión de WhatsApp</p>
+            <h2>{% if estado == "WORKING" %}Conectado y listo{% elif estado == "SCAN_QR_CODE" or estado == "STARTING" %}Esperando el escaneo{% elif estado == "SIMULADO" %}Modo simulado{% elif estado == "WAHA_APAGADO" or estado == "SERVICIO_APAGADO" %}Servicio apagado{% else %}Sin vincular{% endif %}</h2>
+            <p class="bw-number">{% if status.numero %}<b>+{{ status.numero }}</b>{% if status.nombre %} · {{ status.nombre }}{% endif %}{% else %}Ningún celular vinculado todavía{% endif %}</p>
+            <div class="bw-hero__actions">
+                {% if estado == "WORKING" %}
+                <span class="bw-live"><i></i> Enviando y recibiendo</span>
+                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="logout_session"><button class="bw-ghost" type="submit">Desvincular celular</button></form>
+                {% elif estado != "SCAN_QR_CODE" and estado != "STARTING" and estado != "SIMULADO" and estado != "WAHA_APAGADO" and estado != "SERVICIO_APAGADO" %}
+                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="start_session"><button class="rx-send" type="submit"><span>Vincular y mostrar QR</span><b>✆</b></button></form>
+                {% endif %}
+            </div>
         </div>
-        {% if status.estado == "WORKING" %}
-            <div class="wa-qr"><strong>WhatsApp está listo para enviar mensajes.</strong><small>Número vinculado: +{{ status.numero }}</small>
-                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="logout_session"><button class="secondary-button danger" type="submit">Desvincular celular</button></form></div>
-        {% elif status.estado == "SCAN_QR_CODE" %}
-            <div class="wa-qr"><img id="wa-qr" src="{% url 'accounts:boss_whatsapp_qr' %}" alt="Código QR de WhatsApp"><small>El código se renueva solo cada pocos segundos.</small></div>
-            <ol class="wa-steps"><li>Abre WhatsApp en el celular de la jefatura.</li><li>Menú ⋮ → <b>Dispositivos vinculados</b> → <b>Vincular un dispositivo</b>.</li><li>Escanea este código. La página se actualizará al conectarse.</li></ol>
-        {% elif status.estado == "SIMULADO" %}
-            <div class="wa-qr"><small>NOTIF_MODO=simulado: los mensajes se guardan aquí pero no salen por WhatsApp. Cambia a NOTIF_MODO=waha en .env para enviarlos.</small></div>
-        {% elif status.estado == "WAHA_APAGADO" or status.estado == "SERVICIO_APAGADO" %}
-            <div class="wa-qr"><small>No hay conexión con el contenedor de WhatsApp. Revisa en Docker Desktop que <b>waha</b> y <b>ms-notificaciones</b> estén encendidos.</small></div>
+    </div>
+    <div class="bw-hero__stats">
+        <div class="bw-stat bw-stat--wide">
+            <span>Reportes de hoy</span>
+            <strong>{{ reported_count }}<small>/{{ report_board|length }}</small></strong>
+            <div class="rx-progress__bar"><i style="width: {{ progress }}%"></i></div>
+        </div>
+        <div class="bw-stat"><span>Mensajes hoy</span><strong>{{ summary.mensajes_hoy|default:0 }}</strong></div>
+        <div class="bw-stat"><span>Últimos 7 días</span><strong>{{ summary.ultimos_7_dias|default:0 }}</strong></div>
+    </div>
+</section>
+
+{% if estado == "SCAN_QR_CODE" or estado == "STARTING" or estado == "SIMULADO" or estado == "WAHA_APAGADO" or estado == "SERVICIO_APAGADO" %}
+<article class="rx-connect bw-connect">
+    <div class="rx-connect__copy">
+        {% if estado == "SIMULADO" %}
+        <span class="rx-pill warn">Modo simulado</span>
+        <h2>Los mensajes no salen por WhatsApp</h2>
+        <p>Con <code>NOTIF_MODO=simulado</code> los mensajes se guardan aquí pero no se envían. Cambia a <code>NOTIF_MODO=waha</code> en el archivo <code>.env</code> y vuelve a iniciar H2Optima.</p>
+        {% elif estado == "WAHA_APAGADO" or estado == "SERVICIO_APAGADO" %}
+        <span class="rx-pill warn">Sin conexión</span>
+        <h2>El contenedor de WhatsApp no responde</h2>
+        <p>Revisa en Docker Desktop que <b>waha</b> y <b>ms-notificaciones</b> estén encendidos, o vuelve a abrir <code>INICIAR_H2OPTIMA.cmd</code>.</p>
         {% else %}
-            <div class="wa-qr"><small>Inicia la sesión para generar el código QR.</small>
-                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="start_session"><button class="primary-link whatsapp-button" type="submit">Iniciar sesión y mostrar QR</button></form></div>
+        <span class="rx-pill warn">Falta un paso</span>
+        <h2>Escanea el código con el celular de jefatura</h2>
+        <ol class="rx-connect__steps">
+            <li><b>1</b><span>Abre WhatsApp en el celular de jefatura.</span></li>
+            <li><b>2</b><span>Toca <em>⋮ → Dispositivos vinculados → Vincular un dispositivo</em>.</span></li>
+            <li><b>3</b><span>Escanea el código. Esta página se actualiza sola al conectarse.</span></li>
+        </ol>
         {% endif %}
-    </section>
+    </div>
+    <div class="rx-connect__qr">
+        {% if estado == "SCAN_QR_CODE" %}<img id="wa-qr" src="{% url 'accounts:boss_whatsapp_qr' %}" alt="Código QR de WhatsApp" width="220" height="220"><small>El código se renueva solo</small>{% else %}<div class="rx-qr-placeholder" aria-hidden="true"><span></span><span></span><span></span><span></span></div><small>{% if estado == "STARTING" %}Generando código…{% else %}El código aparecerá aquí{% endif %}</small>{% endif %}
+    </div>
+</article>
+{% endif %}
+{% endwith %}
 
-    <aside class="stacked-panels">
-        <section class="boss-card account-card">
-            <div class="card-title"><div><p>Tus datos</p><h2>Número para recibir reportes</h2></div></div>
-            <form method="post" class="boss-form" novalidate>{% csrf_token %}<input type="hidden" name="action" value="save_number">
-                {{ number_form.whatsapp }}{% for error in number_form.whatsapp.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
-                <div class="rule-note"><b>Reporte de hoy</b><span>Los trabajadores que creaste envían su reporte diario a este número.</span></div>
-                <button class="primary-button" type="submit">Guardar número <span>✓</span></button>
-            </form>
-        </section>
-    </aside>
+<section class="bw-grid">
+    <article class="boss-card bw-team">
+        <div class="card-title"><div><p>{% now "l j \d\e F" %}</p><h2>¿Quién ya envió su reporte de hoy?</h2></div><a class="bw-link" href="{% url 'dashboard:report' %}">Abrir Reporte →</a></div>
+        <ul class="bw-team__list">
+            {% for worker in report_board %}
+            <li class="{% if worker.reporte_hoy %}is-done{% else %}is-pending{% endif %}">
+                <span class="rx-avatar">{{ worker.nombre_completo|initials }}</span>
+                <div class="bw-team__who">
+                    <strong>{{ worker.nombre_completo }}</strong>
+                    <small>📍 {{ worker.zona.nombre|default:"Sin región" }}{% if worker.whatsapp %} · +{{ worker.whatsapp }}{% else %} · <em>sin WhatsApp</em>{% endif %}</small>
+                    {% if worker.ultimo_mensaje %}<p>{% if worker.ultimo_mensaje.remitente.id == worker.id %}{{ worker.nombres|default:"Trabajador" }}{% else %}Tú{% endif %}: {{ worker.ultimo_mensaje.texto|whatsapp_plain|truncatechars:70 }}</p>{% endif %}
+                </div>
+                <div class="bw-team__side">
+                    {% if worker.reporte_hoy %}<span class="rx-pill ok">✓ {{ worker.reporte_hoy.creado|time:"H:i" }}</span>{% else %}<span class="rx-pill warn">Pendiente</span>{% endif %}
+                    <a href="{% url 'accounts:boss_worker_detail' worker.id %}#whatsapp" title="Escribirle a {{ worker.nombres }}">✉ Escribir</a>
+                </div>
+            </li>
+            {% empty %}
+            <li class="rx-empty"><span aria-hidden="true">👷</span><strong>No hay trabajadores registrados.</strong><p>Crea cuentas en <a href="{% url 'accounts:boss_worker_create' %}">Nueva cuenta</a>.</p></li>
+            {% endfor %}
+        </ul>
+    </article>
+
+    <article class="boss-card bw-number-card">
+        <div class="card-title"><div><p>Tus datos</p><h2>Número para recibir reportes</h2></div></div>
+        <form method="post" class="bw-number-form" novalidate>{% csrf_token %}<input type="hidden" name="action" value="save_number">
+            <label for="{{ number_form.whatsapp.id_for_label }}">Tu WhatsApp</label>
+            <div class="bw-phone-input"><span>🇲🇽 +52</span>{{ number_form.whatsapp }}</div>
+            {% for error in number_form.whatsapp.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+            <p class="bw-hint">Escribe tus 10 dígitos. Aquí te llega el <b>reporte de hoy</b> de cada trabajador.</p>
+            <button class="rx-send" type="submit"><span>Guardar número</span><b>✓</b></button>
+        </form>
+        <div class="bw-mini-chat" aria-hidden="true">
+            <span class="rx-phone__day">ASÍ TE LLEGA</span>
+            <div class="rx-phone__bubble bw-mini-bubble"><div class="rx-text"><strong>💧 H2Optima · Reporte de hoy</strong>
+👷 <strong>Trabajador:</strong> Nombre del trabajador
+📍 <strong>Región:</strong> Su colonia
+<em>Enviado desde H2Optima</em></div><footer><time>{% now "H:i" %}</time><span class="rx-ticks state-enviado">✓✓</span></footer></div>
+        </div>
+    </article>
 </section>
 
-<section class="boss-card" style="margin-bottom:18px">
-    <div class="card-title"><div><p>{% now "d F Y" %}</p><h2>¿Quién ya envió su reporte de hoy?</h2></div></div>
-    <div class="wa-board">{% for worker in report_board %}<article><div><strong>{{ worker.nombre_completo }}</strong><small>{{ worker.zona.nombre|default:"Sin región" }}</small></div>{% if worker.reporte_hoy %}<span class="wa-chip ok">Enviado</span>{% else %}<a class="wa-chip wait" href="{% url 'accounts:boss_worker_detail' worker.id %}#whatsapp">Pendiente</a>{% endif %}</article>{% empty %}<div class="empty-activity">No hay trabajadores registrados.</div>{% endfor %}</div>
-</section>
-
-<section class="boss-card">
-    <div class="card-title"><div><p>Historial</p><h2>Mensajes de WhatsApp</h2></div><span class="count-badge">{{ all_messages|length }} mensajes</span></div>
-    {% include "accounts/partials/message_list.html" with messages=all_messages %}
+<section class="boss-card bw-history" id="historial">
+    <div class="card-title"><div><p>Historial</p><h2>Conversación con tu equipo</h2></div>
+        <nav class="rx-tabs" aria-label="Filtrar mensajes">
+            <a class="{% if view != 'recibidos' and view != 'enviados' %}active{% endif %}" href="?ver=todos#historial">Todos <b>{{ counts.todos }}</b></a>
+            <a class="{% if view == 'recibidos' %}active{% endif %}" href="?ver=recibidos#historial">Reportes recibidos <b>{{ counts.recibidos }}</b></a>
+            <a class="{% if view == 'enviados' %}active{% endif %}" href="?ver=enviados#historial">Enviados por mí <b>{{ counts.enviados }}</b></a>
+        </nav>
+    </div>
+    <div class="rx-chat-panel rx-chat-panel--flat">{% include "dashboard/partials/chat_timeline.html" %}</div>
 </section>
 {% if status.estado == "SCAN_QR_CODE" or status.estado == "STARTING" %}
 <script>

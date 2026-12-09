@@ -44,7 +44,7 @@
     </section>
     <section class="boss-card">
         <div class="card-title"><div><p>Historial</p><h2>Mensajes con {{ worker.nombres|default:"el trabajador" }}</h2></div><span class="count-badge">{{ worker_messages|length }}</span></div>
-        {% include "accounts/partials/message_list.html" with messages=worker_messages %}
+        <div class="rx-chat-panel rx-chat-panel--flat">{% include "dashboard/partials/chat_timeline.html" with groups=worker_groups %}</div>
     </section>
 </section>
 
