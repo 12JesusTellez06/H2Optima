@@ -134,9 +134,31 @@ def methodology(request):
 
 @login_required
 def report(request):
-    """Página del trabajador para mandar su reporte de hoy por WhatsApp."""
+    """Pestaña «Reporte».
+
+    Trabajador: manda su reporte de hoy por WhatsApp y ve sus mensajes.
+    Jefe: ve quién ya reportó hoy, el estado de WhatsApp y el historial.
+    """
     if request.h2o_user.get("rol") == "jefe":
-        return redirect("accounts:boss_whatsapp")
+        api.record_view(request, "Reporte", "Consultó los reportes de sus trabajadores.")
+        summary = _optional(api.notifications_summary, request, default={}) or {}
+        reported = set(summary.get("trabajadores_con_reporte_hoy", []))
+        return render(
+            request,
+            "dashboard/report.html",
+            {
+                "boss_mode": True,
+                "summary": summary,
+                "status": _optional(
+                    api.whatsapp_status, request, default={"estado": "SERVICIO_APAGADO"}
+                ),
+                "report_board": [
+                    {**worker, "reporte_hoy": worker["id"] in reported}
+                    for worker in api.workers(request)
+                ],
+                "all_messages": (_optional(api.messages, request) or [])[:50],
+            },
+        )
     api.record_view(request, "Reporte", "Abrió la página para mandar su reporte de hoy.")
     return render(
         request,

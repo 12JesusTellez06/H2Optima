@@ -20,7 +20,7 @@
             <img src="{% static 'img/h2optima-logo.png' %}" alt="" width="52" height="52">
             <span><strong>H2Optima</strong><small>Inteligencia hídrica · Jiquilpan</small></span>
         </a>
-        <nav aria-label="Navegación principal"><a class="nav-active" href="{% url 'dashboard:forecast' %}">Pronóstico</a><a href="{% url 'dashboard:methodology' %}">Metodología</a>{% if current_user.rol != "jefe" %}<a href="{% url 'dashboard:report' %}">Mandar reporte</a>{% endif %}</nav>
+        <nav aria-label="Navegación principal"><a class="nav-active" href="{% url 'dashboard:forecast' %}">Pronóstico</a><a href="{% url 'dashboard:methodology' %}">Metodología</a><a href="{% url 'dashboard:report' %}">Reporte</a></nav>
         <div class="topbar-actions">
             {% if current_user.rol == "jefe" %}<a class="boss-link" href="{% url 'accounts:boss_dashboard' %}">Panel de jefe</a>{% endif %}
             <div id="model-chip" class="status-chip status-loading"><i></i> Verificando modelo</div>

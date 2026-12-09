@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Reporte diario del trabajador a jefatura por WhatsApp.">
     <meta name="csrf-token" content="{{ csrf_token }}">
-    <title>Mandar reporte | H2Optima</title>
+    <title>Reporte | H2Optima</title>
     <link rel="icon" href="{% static 'img/h2optima-logo.png' %}" type="image/png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,7 +20,7 @@
             <img src="{% static 'img/h2optima-logo.png' %}" alt="" width="52" height="52">
             <span><strong>H2Optima</strong><small>Inteligencia hídrica · Jiquilpan</small></span>
         </a>
-        <nav aria-label="Navegación principal"><a href="{% url 'dashboard:forecast' %}">Pronóstico</a><a href="{% url 'dashboard:methodology' %}">Metodología</a><a class="nav-active" href="{% url 'dashboard:report' %}">Mandar reporte</a></nav>
+        <nav aria-label="Navegación principal"><a href="{% url 'dashboard:forecast' %}">Pronóstico</a><a href="{% url 'dashboard:methodology' %}">Metodología</a><a class="nav-active" href="{% url 'dashboard:report' %}">Reporte</a></nav>
         <div class="topbar-actions">
             {% if current_user.rol == "jefe" %}<a class="boss-link" href="{% url 'accounts:boss_dashboard' %}">Panel de jefe</a>{% endif %}
             <div class="status-chip status-ready"><i></i> WhatsApp</div>
@@ -30,6 +30,31 @@
     </header>
 
     <main>
+        {% if boss_mode %}
+        <section class="method-masthead report-masthead">
+            <div class="page-shell">
+                <p class="eyebrow eyebrow-light">Reporte · Jefatura</p>
+                <h1>Los reportes de tus trabajadores, por WhatsApp.</h1>
+                <p>{% now "l j \d\e F \d\e Y" %} · {{ summary.reportes_hoy|default:0 }} de {{ report_board|length }} trabajadores ya enviaron su reporte de hoy.</p>
+            </div>
+        </section>
+
+        <section class="page-shell report-section report-page">
+            <div class="section-intro">
+                <div><p class="eyebrow">WhatsApp</p><h2>¿Quién ya envió su reporte de hoy?</h2></div>
+                <p>Conexión: {% if status.estado == "WORKING" %}<strong class="report-dot">conectado{% if status.numero %} (+{{ status.numero }}){% endif %}</strong>{% else %}<strong>{{ status.estado }}</strong> — vincúlalo en el panel de WhatsApp{% endif %}. Para avisar la zona del día o mandar un mensaje, abre al trabajador desde Personal.</p>
+            </div>
+            <div class="panel report-board-panel">
+                <div class="wa-board">{% for worker in report_board %}<article><div><strong>{{ worker.nombre_completo }}</strong><small>{{ worker.zona.nombre|default:"Sin región" }}{% if worker.whatsapp %} · +{{ worker.whatsapp }}{% endif %}</small></div>{% if worker.reporte_hoy %}<span class="wa-chip ok">Enviado</span>{% else %}<a class="wa-chip wait" href="{% url 'accounts:boss_worker_detail' worker.id %}#mensaje">Pendiente</a>{% endif %}</article>{% empty %}<div class="empty-activity">No hay trabajadores registrados.</div>{% endfor %}</div>
+                <div class="report-actions"><a class="primary-button whatsapp-button" href="{% url 'accounts:boss_whatsapp' %}"><span>Abrir panel de WhatsApp</span><b>✆</b></a><a class="history-action" href="{% url 'accounts:boss_workers' %}">Mandar mensaje a un trabajador</a></div>
+            </div>
+        </section>
+
+        <section class="page-shell report-history">
+            <div class="section-intro"><div><p class="eyebrow">Historial</p><h2>Mensajes de WhatsApp</h2></div><p>Reportes recibidos y avisos enviados a los trabajadores.</p></div>
+            <div class="panel">{% include "accounts/partials/message_list.html" with messages=all_messages %}</div>
+        </section>
+        {% else %}
         <section class="method-masthead report-masthead">
             <div class="page-shell">
                 <p class="eyebrow eyebrow-light">Mandar reporte</p>
@@ -66,9 +91,10 @@
             <div class="section-intro"><div><p class="eyebrow">Historial</p><h2>Mis mensajes con jefatura</h2></div><p>Reportes que enviaste y avisos que te mandó tu jefe (zona del día y mensajes).</p></div>
             <div class="panel">{% include "accounts/partials/message_list.html" with messages=my_messages %}</div>
         </section>
+        {% endif %}
     </main>
 
     <footer><div class="page-shell footer-inner"><div><strong>H2Optima</strong><span>Planeación hídrica responsable para Jiquilpan</span></div><p>Modelo de apoyo a decisiones; toda acción operativa requiere validación humana.</p></div></footer>
-    <script src="{% static 'js/h2optima-report.js' %}" defer></script>
+    {% if not boss_mode %}<script src="{% static 'js/h2optima-report.js' %}" defer></script>{% endif %}
 </body>
 </html>

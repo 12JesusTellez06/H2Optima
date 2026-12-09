@@ -78,3 +78,8 @@
 
 .report-section .panel { padding: 30px; }
 .report-section .panel-heading { margin-bottom: 20px; }
+
+.report-board-panel .wa-board { padding: 26px; }
+.report-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 0 26px 26px; }
+.report-actions .primary-button { width: auto; min-width: 260px; text-decoration: none; }
+.report-section .report-board-panel { padding: 0; }
