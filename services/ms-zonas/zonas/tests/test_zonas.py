@@ -44,6 +44,12 @@ class ZonasApiTests(APITestCase):
         self.assertEqual(response.data["procedencia"]["clima"], "climatologia_de_respaldo")
         for key in ("consumo_ayer_m3", "promedio_consumo_7_dias_m3", "nivel_tanque_pct"):
             self.assertGreater(values[key], 0)
+        # Caudal real de la colonia: consumo de 7 días ÷ horas de suministro.
+        operation = response.data["procedencia"]["operacion"]
+        self.assertEqual(operation["dias"], 7)
+        self.assertGreater(operation["caudal_m3h"], 0)
+        expected = values["promedio_consumo_7_dias_m3"] / operation["horas_promedio_suministro"]
+        self.assertAlmostEqual(operation["caudal_m3h"], expected, delta=1)
 
     def test_worker_cannot_read_another_region(self):
         self.use_token(zone="JIQ-CEN")

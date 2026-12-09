@@ -1,0 +1,72 @@
+/* Tiempo con la llave abierta (debajo del pronóstico) */
+.valve-section { margin-top: 28px; }
+.valve-section[hidden] { display: none !important; }
+.valve-card { display: grid; grid-template-columns: minmax(280px, .9fr) minmax(0, 1.1fr); gap: 36px; align-items: center; padding: 34px; border: 1px solid #dce7ea; border-radius: 32px; background:
+    radial-gradient(520px 260px at 0% 100%, rgba(47, 182, 232, .12), transparent 65%),
+    linear-gradient(135deg, #fff 0%, #f6fbfc 100%); box-shadow: 0 28px 70px rgba(8, 41, 57, .08); animation: valve-in .5s ease; }
+@keyframes valve-in { from { opacity: 0; transform: translateY(14px); } }
+
+/* Escena */
+.valve-scene { position: relative; display: grid; place-items: center; padding: 18px 10px 12px; border-radius: 24px; background: linear-gradient(180deg, #eef8fb, #e2f1f6); }
+.valve-svg { width: 100%; max-width: 420px; height: auto; overflow: visible; }
+.valve-state { margin-top: 6px; padding: 6px 14px; border-radius: 999px; color: #0b4c66; background: #fff; box-shadow: 0 6px 16px rgba(8, 41, 57, .08); font-size: .82rem; font-weight: 800; }
+.valve-state.is-open { color: #0d6b3b; }
+.valve-state.is-open::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: #25d366; vertical-align: 1px; animation: valve-blink 1.4s infinite; }
+@keyframes valve-blink { 50% { opacity: .3; } }
+
+.valve-wheel { transform-box: fill-box; transform-origin: center; }
+.valve-flow { stroke-dasharray: 18 12; opacity: 0; }
+.valve-stream, .valve-drop { opacity: 0; transform-box: fill-box; transform-origin: center top; }
+.valve-tank { transform-box: fill-box; transform-origin: bottom; transform: scaleY(.04); }
+.valve-wave { transform: translateY(40px); }
+.valve-tank-label { fill: #0b4c66; font: 800 15px Manrope, sans-serif; }
+
+.valve-card.is-running .valve-wheel { animation: valve-turn 1.6s cubic-bezier(.3, .1, .2, 1) forwards, valve-idle 6s linear 1.6s infinite; }
+.valve-card.is-running .valve-flow { animation: valve-show .3s ease 1.3s forwards, valve-run .7s linear 1.3s infinite; }
+.valve-card.is-running .valve-stream { animation: valve-show .3s ease 1.5s forwards, valve-pour .5s ease-in-out 1.5s infinite alternate; }
+.valve-card.is-running .valve-drop { animation: valve-drop .9s ease-in 1.6s infinite; }
+.valve-card.is-running .valve-drop.d2 { animation-delay: 1.9s; }
+.valve-card.is-running .valve-drop.d3 { animation-delay: 2.2s; }
+.valve-card.is-running .valve-tank { animation: valve-fill 3.4s cubic-bezier(.4, 0, .2, 1) 1.6s forwards; }
+.valve-card.is-running .valve-wave { animation: valve-wave-up 3.4s cubic-bezier(.4, 0, .2, 1) 1.6s forwards, valve-wave 1.6s linear 1.6s infinite; }
+
+@keyframes valve-turn { from { transform: rotate(0); } to { transform: rotate(-720deg); } }
+@keyframes valve-idle { from { transform: rotate(-720deg); } to { transform: rotate(-730deg); } }
+@keyframes valve-show { to { opacity: 1; } }
+@keyframes valve-run { to { stroke-dashoffset: -30; } }
+@keyframes valve-pour { from { transform: scaleX(.85); } to { transform: scaleX(1.1); } }
+@keyframes valve-drop { 0% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(24px); } }
+@keyframes valve-fill { to { transform: scaleY(.86); } }
+@keyframes valve-wave-up { to { transform: translateY(5px); } }
+@keyframes valve-wave { from { translate: 0 0; } to { translate: -48px 0; } }
+
+/* Información */
+.valve-info h3 { margin: 6px 0 8px; font: 800 clamp(1.5rem, 2.4vw, 2rem) Manrope, sans-serif; letter-spacing: -.03em; color: #0f2f3c; }
+.valve-time strong { display: block; color: #0b6f96; font: 800 clamp(2.8rem, 5.4vw, 4.4rem)/1 Manrope, sans-serif; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+.valve-lead { margin: 8px 0 22px; color: #5f737c; font-size: 1.02rem; }
+.valve-lead b { color: #0f2f3c; }
+.valve-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0 0 22px; }
+.valve-facts div { padding: 14px 16px; border: 1px solid #dce7ea; border-radius: 16px; background: #fff; }
+.valve-facts dt { color: #71838c; font-size: .76rem; font-weight: 700; }
+.valve-facts dd { margin: 4px 0 0; color: #12303d; font-weight: 800; font-size: .98rem; }
+.valve-facts dd small { display: block; color: #71838c; font-weight: 600; font-size: .76rem; }
+
+.valve-schedule { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 14px 16px; border-radius: 16px; background: #0b2f40; color: #d8e8ee; font-weight: 600; }
+.valve-schedule label { margin: 0; color: #d8e8ee; font-weight: 700; }
+.valve-schedule input { width: auto; flex: none; margin: 0; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, .2); border-radius: 10px; color: #fff; background: rgba(255, 255, 255, .08); font: 800 1rem "DM Sans", sans-serif; color-scheme: dark; }
+.valve-schedule span { color: #d8e8ee; }
+.valve-schedule b { color: #7ee2ff; font-size: 1.1rem; }
+.valve-day { margin-top: 12px; }
+.valve-day__bar { position: relative; height: 14px; overflow: hidden; border-radius: 999px; background: repeating-linear-gradient(90deg, #e6eff2 0 calc(100% / 24 - 1px), #d6e3e8 calc(100% / 24 - 1px) calc(100% / 24)); }
+.valve-day__bar i { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, #1596c9, #5fd4f5); transition: left .4s ease, width .4s ease; }
+.valve-day__ticks { display: flex; justify-content: space-between; margin-top: 6px; color: #8a9ba3; font-size: .72rem; font-weight: 700; }
+.valve-warning { margin: 14px 0 0; padding: 12px 14px; border-radius: 14px; color: #8a5300; background: #fff4dc; font-weight: 700; font-size: .9rem; }
+.valve-note { margin: 14px 0 0; color: #71838c; font-size: .82rem; line-height: 1.55; }
+
+@media (max-width: 960px) {
+    .valve-card { grid-template-columns: 1fr; padding: 24px; }
+    .valve-facts { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .valve-card.is-running * { animation-duration: .01s !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; }
+}

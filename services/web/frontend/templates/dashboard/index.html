@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="{% static 'css/h2optima.css' %}">
     <link rel="stylesheet" href="{% static 'css/whatsapp.css' %}">
     <link rel="stylesheet" href="{% static 'css/session-guard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/valve.css' %}">
 </head>
 <body {% include "partials/session_attrs.html" %}>
     <header class="topbar">
@@ -116,6 +117,82 @@
                     <div id="error-result" class="error-box" hidden></div>
                 </article>
             </div>
+        </section>
+
+        <section id="valvula" class="page-shell valve-section" hidden aria-live="polite">
+            <article class="valve-card">
+                <div class="valve-scene" aria-hidden="true">
+                    <svg viewBox="0 0 380 270" class="valve-svg">
+                        <defs>
+                            <linearGradient id="vPipe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9c9d0"/><stop offset=".45" stop-color="#e9f0f2"/><stop offset="1" stop-color="#8fa4ad"/></linearGradient>
+                            <linearGradient id="vBody" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b7da3"/><stop offset="1" stop-color="#0b4c66"/></linearGradient>
+                            <linearGradient id="vWater" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fd4f5"/><stop offset="1" stop-color="#1596c9"/></linearGradient>
+                            <clipPath id="vTankClip"><rect x="276" y="212" width="98" height="46" rx="10"/></clipPath>
+                        </defs>
+                        <ellipse cx="190" cy="258" rx="170" ry="9" fill="rgba(7,31,46,.08)"/>
+                        <!-- tubería -->
+                        <rect x="8" y="150" width="300" height="36" rx="10" fill="url(#vPipe)"/>
+                        <rect x="296" y="150" width="36" height="44" rx="10" fill="url(#vPipe)"/>
+                        <rect x="292" y="186" width="44" height="10" rx="3" fill="#7f959e"/>
+                        <rect x="6" y="144" width="14" height="48" rx="4" fill="#7f959e"/>
+                        <!-- agua dentro del tubo -->
+                        <rect x="22" y="161" width="296" height="14" rx="7" fill="#d4ecf4" opacity=".6"/>
+                        <line class="valve-flow" x1="24" y1="168" x2="316" y2="168" stroke="#2fb6e8" stroke-width="10" stroke-linecap="round"/>
+                        <!-- cuerpo de la válvula -->
+                        <rect x="112" y="140" width="16" height="56" rx="4" fill="#0b4c66"/>
+                        <rect x="192" y="140" width="16" height="56" rx="4" fill="#0b4c66"/>
+                        <rect x="124" y="132" width="72" height="72" rx="16" fill="url(#vBody)"/>
+                        <circle cx="160" cy="168" r="10" fill="#0a3c51"/>
+                        <rect x="154" y="84" width="12" height="52" rx="3" fill="#57707a"/>
+                        <rect x="146" y="120" width="28" height="14" rx="4" fill="#0b4c66"/>
+                        <!-- volante -->
+                        <g class="valve-wheel">
+                            <circle cx="160" cy="70" r="40" fill="none" stroke="#e0533f" stroke-width="10"/>
+                            <circle cx="160" cy="70" r="40" fill="none" stroke="#f2846f" stroke-width="3" stroke-dasharray="10 14"/>
+                            <g stroke="#c8402e" stroke-width="7" stroke-linecap="round">
+                                <line x1="160" y1="34" x2="160" y2="106"/><line x1="124" y1="70" x2="196" y2="70"/>
+                                <line x1="134.5" y1="44.5" x2="185.5" y2="95.5"/><line x1="185.5" y1="44.5" x2="134.5" y2="95.5"/>
+                            </g>
+                            <circle cx="160" cy="70" r="12" fill="#f2f6f7" stroke="#c8402e" stroke-width="5"/>
+                        </g>
+                        <!-- tanque -->
+                        <rect x="276" y="212" width="98" height="46" rx="10" fill="#eaf6fa" stroke="#9fc9d6" stroke-width="2"/>
+                        <g clip-path="url(#vTankClip)"><rect class="valve-tank" x="276" y="212" width="98" height="46" fill="url(#vWater)"/><path class="valve-wave" d="M262 216 q12 -6 24 0 t24 0 t24 0 t24 0 t24 0 t24 0 v20 h-144z" fill="#8fe2f8" opacity=".7"/></g>
+                        <!-- chorro -->
+                        <rect class="valve-stream" x="308" y="196" width="12" height="30" rx="6" fill="#2fb6e8"/>
+                        <circle class="valve-drop d1" cx="314" cy="200" r="4" fill="#5fd4f5"/>
+                        <circle class="valve-drop d2" cx="308" cy="200" r="3" fill="#5fd4f5"/>
+                        <circle class="valve-drop d3" cx="320" cy="200" r="3" fill="#5fd4f5"/>
+                        <text x="325" y="246" text-anchor="middle" class="valve-tank-label" id="valve-tank-label">0%</text>
+                    </svg>
+                    <span class="valve-state" id="valve-state">Abriendo la llave…</span>
+                </div>
+
+                <div class="valve-info">
+                    <span class="panel-kicker">03 · Operación de la llave</span>
+                    <h3>Tiempo con la llave abierta</h3>
+                    <div class="valve-time"><strong id="valve-hours">0 h 00 min</strong></div>
+                    <p class="valve-lead" id="valve-lead">para entregar la demanda pronosticada.</p>
+
+                    <dl class="valve-facts">
+                        <div><dt>Caudal de la colonia</dt><dd id="valve-flow">—</dd></div>
+                        <div><dt>Rango (intervalo 95 %)</dt><dd id="valve-range">—</dd></div>
+                        <div><dt>Horario habitual</dt><dd id="valve-usual">—</dd></div>
+                    </dl>
+
+                    <div class="valve-schedule">
+                        <label for="valve-open">Si abres a las</label>
+                        <input id="valve-open" type="time" value="06:00">
+                        <span>cierra a las <b id="valve-close">—</b></span>
+                    </div>
+                    <div class="valve-day" aria-hidden="true">
+                        <div class="valve-day__bar"><i id="valve-window"></i><i id="valve-window-2"></i></div>
+                        <div class="valve-day__ticks"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>24 h</span></div>
+                    </div>
+                    <p class="valve-warning" id="valve-warning" hidden></p>
+                    <p class="valve-note" id="valve-note">Se calcula con el caudal real de la colonia: consumo de los últimos 7 días ÷ horas de suministro. Confirma la presión en campo antes de cerrar.</p>
+                </div>
+            </article>
         </section>
 
         <section class="page-shell report-cta">

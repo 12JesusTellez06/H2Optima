@@ -84,6 +84,24 @@ def get_weather(target_date):
         return _fallback_weather(target_date)
 
 
+def supply_flow(readings):
+    """Caudal real con que se ha surtido la colonia (m³/h).
+
+    Se calcula con las mismas lecturas de los últimos 7 días:
+    consumo total ÷ horas totales de suministro.
+    """
+    hours = sum(float(reading.supply_hours) for reading in readings)
+    volume = sum(float(reading.consumption_m3) for reading in readings)
+    if hours <= 0 or volume <= 0:
+        return None
+    return {
+        "caudal_m3h": round(volume / hours, 2),
+        "horas_promedio_suministro": round(hours / len(readings), 2),
+        "dias": len(readings),
+        "metodo": "consumo de 7 días ÷ horas de suministro de 7 días",
+    }
+
+
 def build_automatic_features(zone, target_date):
     readings = list(
         TelemetryReading.objects.filter(zone=zone, observed_on__lt=target_date).order_by(
@@ -133,5 +151,6 @@ def build_automatic_features(zone, target_date):
         "incidencias": sorted({item.source for item in incidents}) or ["sin_reportes"],
         "lecturas_historicas": len(readings),
         "ultima_lectura": latest.observed_on.isoformat(),
+        "operacion": supply_flow(seven_day),
     }
     return values, provenance

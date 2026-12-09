@@ -81,9 +81,131 @@ function displayPrediction(data) {
         metric("Suministro", `${variables.horas_suministro} h`),
         metric("Promedio 7 días", `${Number(variables.promedio_consumo_7_dias_m3).toLocaleString("es-MX")} m³`),
     ].join("");
+    displayValve(data);
 }
 
+// --- Tiempo con la llave abierta ------------------------------------------
+const valveSection = document.querySelector("#valvula");
+const valveOpen = document.querySelector("#valve-open");
+let valveMinutes = 0;
+
+function hoursText(hours) {
+    const total = Math.round(hours * 60);
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    if (h === 0) return `${m} min`;
+    return `${h} h ${String(m).padStart(2, "0")} min`;
+}
+
+function longDate(iso) {
+    const date = new Date(`${iso}T12:00:00`);
+    if (Number.isNaN(date.getTime())) return iso;
+    return date.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" });
+}
+
+function clockText(minutes) {
+    const day = 24 * 60;
+    const normalized = ((minutes % day) + day) % day;
+    return `${String(Math.floor(normalized / 60)).padStart(2, "0")}:${String(normalized % 60).padStart(2, "0")}`;
+}
+
+function updateValveSchedule() {
+    if (!valveMinutes) return;
+    const [hour, minute] = (valveOpen.value || "06:00").split(":").map(Number);
+    const start = hour * 60 + minute;
+    const end = start + valveMinutes;
+    const nextDay = end >= 24 * 60;
+    document.querySelector("#valve-close").textContent = `${clockText(end)}${nextDay ? " (día siguiente)" : ""}`;
+    const day = 24 * 60;
+    const first = document.querySelector("#valve-window");
+    const second = document.querySelector("#valve-window-2");
+    const span = Math.min(valveMinutes, day);
+    const firstWidth = Math.min(span, day - start);
+    first.style.left = `${(start / day) * 100}%`;
+    first.style.width = `${(firstWidth / day) * 100}%`;
+    second.style.left = "0%";
+    second.style.width = `${(Math.max(0, span - firstWidth) / day) * 100}%`;
+}
+
+function countUp(node, finalHours, label) {
+    const started = performance.now();
+    const duration = 1800;
+    const delay = 1400;
+    function frame(now) {
+        const progress = Math.min(1, Math.max(0, (now - started - delay) / duration));
+        const eased = 1 - Math.pow(1 - progress, 3);
+        node.textContent = hoursText(finalHours * eased);
+        label.textContent = `${Math.round(eased * 100)}%`;
+        if (progress < 1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+}
+
+function displayValve(data) {
+    const plan = data.valvula;
+    if (!plan || !valveSection) {
+        if (valveSection) valveSection.hidden = true;
+        return;
+    }
+    valveSection.hidden = false;
+    valveMinutes = plan.minutos;
+    const volume = Number(data.demanda_predicha_m3).toLocaleString("es-MX", { maximumFractionDigits: 0 });
+    document.querySelector("#valve-lead").innerHTML = "";
+    document.querySelector("#valve-lead").append(
+        "para entregar ",
+        Object.assign(document.createElement("b"), { textContent: `${volume} m³` }),
+        ` a ${data.zona} el ${longDate(data.fecha)}.`,
+    );
+    document.querySelector("#valve-flow").innerHTML = "";
+    document.querySelector("#valve-flow").append(
+        `${Number(plan.caudal_m3h).toLocaleString("es-MX")} m³/h`,
+        Object.assign(document.createElement("small"), { textContent: `${plan.caudal_lps} litros por segundo` }),
+    );
+    document.querySelector("#valve-range").textContent = `${hoursText(plan.horas_min)} – ${hoursText(plan.horas_max)}`;
+    const usual = document.querySelector("#valve-usual");
+    usual.innerHTML = "";
+    if (plan.horas_habituales) {
+        const diff = plan.horas - plan.horas_habituales;
+        usual.append(
+            hoursText(plan.horas_habituales),
+            Object.assign(document.createElement("small"), {
+                textContent: Math.abs(diff) < 0.1
+                    ? "Igual que siempre"
+                    : `${hoursText(Math.abs(diff))} ${diff > 0 ? "más" : "menos"} que lo habitual`,
+            }),
+        );
+    } else {
+        usual.textContent = "—";
+    }
+    const warning = document.querySelector("#valve-warning");
+    warning.hidden = !plan.excede_24_h;
+    warning.textContent = plan.excede_24_h
+        ? "Con el caudal actual no alcanza a entregarse en un día: revisa la presión o reparte la entrega con otro tanque."
+        : "";
+    document.querySelector("#valve-note").textContent = plan.fuente === "captura_manual"
+        ? "Caudal aproximado con lo que capturaste: promedio de 7 días ÷ horas de suministro. Confirma la presión en campo."
+        : "Se calcula con el caudal real de la colonia: consumo de los últimos 7 días ÷ horas de suministro. Confirma la presión en campo antes de cerrar.";
+    updateValveSchedule();
+
+    // Reinicia la animación: la llave gira, corre el agua y se llena el tanque.
+    const card = valveSection.querySelector(".valve-card");
+    const state = document.querySelector("#valve-state");
+    card.classList.remove("is-running");
+    void card.offsetWidth;
+    card.classList.add("is-running");
+    state.className = "valve-state";
+    state.textContent = "Abriendo la llave…";
+    window.setTimeout(() => {
+        state.className = "valve-state is-open";
+        state.textContent = `Llave abierta · ${Number(plan.caudal_lps)} L/s`;
+    }, 1500);
+    countUp(document.querySelector("#valve-hours"), plan.horas, document.querySelector("#valve-tank-label"));
+}
+
+if (valveOpen) valveOpen.addEventListener("input", updateValveSchedule);
+
 function displayError(message) {
+    if (valveSection) valveSection.hidden = true;
     emptyResult.hidden = true;
     result.hidden = true;
     errorResult.hidden = false;

@@ -43,6 +43,50 @@ PREDICTION = {
 
 
 @patch("pronosticos.clients.record_activity")
+class ValvePlanTests(APITestCase):
+    """Tiempo con la llave abierta = demanda ÷ caudal de la colonia."""
+
+    def use_token(self, **kwargs):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {make_token(**kwargs)}")
+
+    @patch("pronosticos.clients.predict_demand", return_value=dict(PREDICTION))
+    @patch(
+        "pronosticos.clients.get_zone_features",
+        return_value={
+            **FEATURES,
+            "procedencia": {
+                **FEATURES["procedencia"],
+                "operacion": {"caudal_m3h": 145.05, "horas_promedio_suministro": 9.5},
+            },
+        },
+    )
+    def test_automatic_plan_uses_the_zone_flow(self, features, predict, activity):
+        self.use_token(zone="JIQ-CEN")
+        response = self.client.post("/api/pronosticos/demanda/", {"zona": "JIQ-CEN"}, format="json")
+        plan = response.data["valvula"]
+        self.assertEqual(plan["horas"], 10.0)  # 1450.5 m³ ÷ 145.05 m³/h
+        self.assertEqual(plan["minutos"], 600)
+        self.assertEqual(plan["caudal_lps"], 40.3)
+        self.assertEqual(plan["horas_min"], round(1370.0 / 145.05, 2))
+        self.assertEqual(plan["horas_max"], round(1531.0 / 145.05, 2))
+        self.assertEqual(plan["horas_habituales"], 9.5)
+        self.assertEqual(plan["fuente"], "historial_7_dias")
+        self.assertFalse(plan["excede_24_h"])
+        saved = DemandForecast.objects.get(pk=response.data["pronostico_id"])
+        self.assertEqual(saved.provenance["valvula"]["minutos"], 600)
+
+    @patch("pronosticos.clients.predict_demand", return_value=dict(PREDICTION))
+    @patch("pronosticos.clients.get_zone", return_value={"codigo": "JIQ-CEN", "nombre": "Centro"})
+    def test_manual_plan_estimates_flow_from_typed_values(self, zone, predict, activity):
+        self.use_token(zone="JIQ-CEN")
+        payload = {**VALUES, "zona": "JIQ-CEN", "modo": "manual"}
+        plan = self.client.post("/api/pronosticos/demanda/", payload, format="json").data["valvula"]
+        self.assertEqual(plan["fuente"], "captura_manual")
+        self.assertEqual(plan["caudal_m3h"], round(1390.0 / 10.4, 2))
+        self.assertAlmostEqual(plan["horas"], 1450.5 / (1390.0 / 10.4), places=2)
+
+
+@patch("pronosticos.clients.record_activity")
 class DemandForecastTests(APITestCase):
     def use_token(self, **kwargs):
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {make_token(**kwargs)}")

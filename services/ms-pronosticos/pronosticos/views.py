@@ -150,6 +150,8 @@ class DemandForecastView(APIView):
             return error_response(error)
 
         interval = result["intervalo_aproximado_95_m3"]
+        valve = valve_plan(result, values, provenance)
+        provenance = {**provenance, "valvula": valve}
         forecast = DemandForecast.objects.create(
             created_by_id=user.id,
             created_by_email=user.email,
@@ -198,9 +200,44 @@ class DemandForecastView(APIView):
                 "variables_utilizadas": used,
                 "variables_automaticas": used,
                 "procedencia": provenance,
+                "valvula": valve,
             }
         )
         return Response(result, status=status.HTTP_200_OK)
+
+
+def valve_plan(result, values, provenance):
+    """¿Cuánto tiempo dejar abierta la llave para entregar la demanda pronosticada?
+
+    horas = demanda pronosticada (m³) ÷ caudal de la colonia (m³/h).
+    El caudal sale del historial de ms-zonas; en captura manual se aproxima
+    con el promedio de 7 días ÷ horas de suministro que escribió el operador.
+    """
+    operation = (provenance or {}).get("operacion") or {}
+    flow = operation.get("caudal_m3h")
+    source = "historial_7_dias"
+    if not flow:
+        hours_typed = float(values.get("horas_suministro") or 0)
+        average = float(values.get("promedio_consumo_7_dias_m3") or 0)
+        if hours_typed <= 0 or average <= 0:
+            return None
+        flow = average / hours_typed
+        source = "captura_manual"
+    flow = float(flow)
+    interval = result["intervalo_aproximado_95_m3"]
+    hours = float(result["demanda_predicha_m3"]) / flow
+    usual = operation.get("horas_promedio_suministro") or values.get("horas_suministro")
+    return {
+        "horas": round(hours, 2),
+        "minutos": round(hours * 60),
+        "horas_min": round(float(interval["inferior"]) / flow, 2),
+        "horas_max": round(float(interval["superior"]) / flow, 2),
+        "caudal_m3h": round(flow, 2),
+        "caudal_lps": round(flow * 1000 / 3600, 1),
+        "horas_habituales": round(float(usual), 2) if usual else None,
+        "excede_24_h": hours > 24,
+        "fuente": source,
+    }
 
 
 class ForecastListView(APIView):
