@@ -1,266 +1,278 @@
 <p align="center">
-  <img src="frontend/static/img/h2optima-logo.png" alt="Logotipo de H2Optima" width="180">
+  <img src="services/web/frontend/static/img/h2optima-logo.png" alt="Logotipo de H2Optima" width="180">
 </p>
 
 <h1 align="center">H2Optima Jiquilpan</h1>
 
 <p align="center">
   Sistema de predicción de demanda y apoyo a la planeación de agua potable<br>
-  para Jiquilpan de Juárez, Michoacán.
+  para Jiquilpan de Juárez, Michoacán · <strong>arquitectura de microservicios</strong>.
 </p>
 
 <p align="center">
   <img alt="Python" src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white">
   <img alt="Django" src="https://img.shields.io/badge/Django-5.2-092E20?logo=django&logoColor=white">
-  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-18.6-4169E1?logo=postgresql&logoColor=white">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-ms--ia-009688?logo=fastapi&logoColor=white">
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white">
+  <img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white">
   <img alt="Estado" src="https://img.shields.io/badge/estado-prototipo%20funcional-00A88F">
 </p>
 
-![Panorámica de Jiquilpan](frontend/static/img/jiquilpan-panoramica.jpg)
+![Panorámica de Jiquilpan](services/web/frontend/static/img/jiquilpan-panoramica.jpg)
 
 ## Descripción
 
-H2Optima es un prototipo académico que integra Django, PostgreSQL/PostGIS y un
-modelo XGBoost para estimar la demanda diaria de agua por zona. Su propósito es
-dar a un operador información histórica, un pronóstico auditable y una base
-técnica para preparar planes de distribución más informados.
+H2Optima estima la demanda diaria de agua de diez colonias de Jiquilpan con un
+modelo XGBoost. Los trabajadores generan pronósticos de su región y la jefatura
+administra cuentas, supervisa resultados y consulta la bitácora.
 
-El alcance actual se concentra en diez zonas de Jiquilpan. Los datos de
-demostración son sintéticos y están identificados como tales en el sistema. El
+El sistema está dividido en **cinco microservicios independientes** que se
+comunican por HTTP con tokens JWT. Cada uno tiene su propio código, sus propias
+dependencias, su propio contenedor y —cuando guarda datos— su propia base de datos.
+
+Los datos de demostración son sintéticos y están identificados como tales. El
 proyecto **no controla válvulas ni sustituye decisiones del organismo operador**.
-
-## Funcionalidades implementadas
-
-- Acceso institucional separado para trabajadores y jefatura.
-- Generación automática de correo `@jiquilpan.gob.mx` y contraseña inicial.
-- Panel de jefatura para cuentas, credenciales y bitácora de actividad.
-- Navegación de jefatura separada para resumen, personal, actividad y altas.
-- Edición, bloqueo y restablecimiento seguro de credenciales por trabajador.
-- Región operativa asignada a cada trabajador con acceso limitado a esa zona.
-- Consulta independiente de pronósticos diarios y del historial de cada trabajador.
-- Panel, metodología y API de predicción protegidos mediante roles.
-- Panel web con navegación independiente para pronóstico y metodología.
-- Pronóstico automático usando zona y fecha como entradas del operador.
-- Modo manual para capturar las variables cuando el operador lo requiera.
-- Consulta del historial completo de días registrados.
-- Persistencia de zonas, telemetría, incidencias y pronósticos en PostgreSQL.
-- Catálogo inicial de diez zonas de Jiquilpan y 31 días reproducibles de prueba.
-- API REST para consultar el modelo y solicitar predicciones.
-- Modelo XGBoost integrado con métricas y metadatos versionados.
-- Pruebas automatizadas para servicios, validaciones, API y navegación.
 
 ## Arquitectura
 
-```text
-Operador
-   |
-   v
-Interfaz Django ---- API REST ---- Servicios de predicción
-                                         |
-                          +--------------+--------------+
-                          |                             |
-                  PostgreSQL 18.6                 Modelo XGBoost
-                  localhost:5433                 ejecutado en Python
+```mermaid
+flowchart LR
+    N([Navegador]) -->|:8080| G[gateway<br/>nginx]
+    G -->|/| W[web<br/>portal Django]
+    G -->|/api/usuarios/| U[ms-usuarios<br/>Django REST]
+    G -->|/api/zonas/| Z[ms-zonas<br/>Django REST]
+    G -->|/api/pronosticos/| P[ms-pronosticos<br/>Django REST]
+    G -->|/api/ia/| I[ms-ia<br/>FastAPI + XGBoost]
+
+    W --> U & Z & P
+    P -->|1. variables| Z
+    P -->|2. predicción| I
+    P -->|3. bitácora| U
+    U -->|valida región| Z
+
+    U --- DU[(h2o_usuarios)]
+    Z --- DZ[(h2o_zonas)]
+    P --- DP[(h2o_pronosticos)]
+    I --- M[[ml/artifacts<br/>modelo .joblib]]
 ```
 
-La base de datos se ejecuta como servicio local de PostgreSQL 18.6. Django, la
-interfaz y la IA se ejecutan desde Visual Studio Code. `docker-compose.yml` se
-conserva solamente como alternativa de desarrollo y utiliza el puerto 5432.
+| Servicio | Tecnología | Responsabilidad | Base de datos |
+| --- | --- | --- | --- |
+| `gateway` | nginx | Única puerta de entrada; reparte las rutas y sirve CSS/JS/imágenes. | — |
+| `web` | Django | Páginas del portal (acceso, pronóstico, metodología, jefatura). Guarda la sesión en una cookie firmada. | — |
+| `ms-usuarios` | Django REST | Cuentas, roles jefe/trabajador, credenciales institucionales, **emisión de JWT** y bitácora central. | `h2o_usuarios` |
+| `ms-zonas` | Django REST | 10 colonias reales, telemetría, incidencias, clima (Open-Meteo) y cálculo automático de las variables. | `h2o_zonas` |
+| `ms-pronosticos` | Django REST | Orquesta el pronóstico (ms-zonas → ms-ia), lo guarda con folio y lo consulta por día o trabajador. | `h2o_pronosticos` |
+| `ms-ia` | FastAPI | Carga el modelo XGBoost una sola vez y responde predicciones. No guarda datos. | — |
+| `postgres` | PostgreSQL 16 | Un contenedor con **una base por microservicio**; ningún servicio lee la base de otro. | — |
+
+### Cómo viaja un pronóstico
+
+1. El trabajador elige zona y fecha en `web` y pulsa **Generar pronóstico**.
+2. `web` reenvía la petición a `ms-pronosticos` con el token JWT de la sesión.
+3. `ms-pronosticos` comprueba que la zona sea la región del trabajador.
+4. Pide a `ms-zonas` las 11 variables (clima, tanque, suministro, incidencias, consumos previos).
+5. Envía esas variables a `ms-ia`, que devuelve la demanda, el intervalo y la presión.
+6. Guarda el resultado con folio en `h2o_pronosticos` y registra la acción en la bitácora de `ms-usuarios`.
+
+### Seguridad entre servicios
+
+- Solo `ms-usuarios` **emite** tokens JWT (HS256, 8 horas). Los demás servicios solo los **validan**
+  con el secreto compartido `JWT_SECRET`.
+- El token lleva id, nombre, rol y región. Si el jefe cambia la región o el rol, el portal pide un
+  token nuevo automáticamente.
+- Bloquear una cuenta es inmediato: el portal consulta `ms-usuarios` en cada página.
+- El token nunca llega al JavaScript del navegador: vive en una cookie firmada `HttpOnly`.
+- Las contraseñas se guardan con el hash de Django y nunca aparecen en la bitácora.
 
 ## Estructura del repositorio
 
-| Ruta | Contenido |
-| --- | --- |
-| `backend/` | Configuración Django, modelos, migraciones, API y pruebas. |
-| `frontend/` | Plantillas HTML, estilos, JavaScript, logotipo e imágenes. |
-| `database/` | Inicialización de PostGIS, esquema conceptual y semillas. |
-| `ml/` | Reconstrucción, carga y artefactos del modelo de IA. |
-| `data/` | Dataset sintético empleado para demostración y entrenamiento. |
-| `requirements/` | Dependencias separadas para base, desarrollo y producción. |
-| `scripts/` | Automatización de instalación y preparación local. |
-| `.github/` | Verificación automática y plantilla para cambios en GitHub. |
+```text
+H2Optima/
+├── docker-compose.yml        # Los 7 contenedores y cómo se conectan
+├── .env.example              # Variables de configuración (copiar a .env)
+├── INICIAR_H2OPTIMA.cmd      # Doble clic: construye, inicia y abre el navegador
+├── DETENER_H2OPTIMA.cmd      # Doble clic: detiene todo (los datos se conservan)
+├── gateway/nginx.conf        # Reglas del API Gateway
+├── services/
+│   ├── ms-usuarios/          # Django REST · usuarios, JWT y bitácora
+│   ├── ms-zonas/             # Django REST · colonias, telemetría y clima
+│   ├── ms-pronosticos/       # Django REST · orquestación y folios
+│   ├── ms-ia/                # FastAPI · modelo XGBoost
+│   └── web/                  # Django · portal
+│       └── frontend/         # Plantillas HTML, CSS, JavaScript e imágenes
+├── database/                 # Creación de las bases por servicio y documentación
+├── ml/                       # Modelo entrenado (artifacts/) y su reconstrucción
+├── data/                     # Dataset sintético de entrenamiento
+└── scripts/                  # Inicio en Windows, alta de jefe y migración de datos
+```
 
-Los documentos escolares se entregan fuera del código en
-`H2Optima_Documentacion_Completa.docx`.
-
-## Gestión del proyecto en Jira
-
-La planeación y el seguimiento se realizan en el tablero de
-[H2Optima Jiquilpan en Jira](https://h2optima-jiquilpan.atlassian.net/jira/software/projects/TAREA/boards/1).
-Las actividades utilizan la clave `TAREA-#`, se agrupan en cinco sprints y se
-dividen en subtareas con responsable, prioridad, dificultad y fecha de entrega.
-El tablero conserva el historial de las actividades terminadas y permite revisar
-el avance de José de Jesús y Diego.
+Cada carpeta de `services/` es un proyecto completo con su `Dockerfile`,
+`requirements.txt`, código, migraciones y pruebas.
 
 ## Requisitos
 
-- Windows 10 u 11.
-- Python 3.12.
-- PostgreSQL 18.6 x64, servicio `postgresql-x64-18`, puerto 5433.
-- Docker Desktop es opcional y únicamente sirve como alternativa.
-- Git y Visual Studio Code.
+- Windows 10/11 con **Docker Desktop** (motor en *Engine running*).
+- Git y Visual Studio Code para programar.
+- No hace falta instalar Python ni PostgreSQL para *ejecutar* el sistema: todo corre en contenedores.
 
-## Instalación desde cero
+## Ejecución
 
-Abre PowerShell en la raíz del repositorio y ejecuta:
+1. Abre Docker Desktop y espera a que diga **Engine running**.
+2. Haz doble clic en **`INICIAR_H2OPTIMA.cmd`**.
+   - La primera vez crea `.env` con contraseñas aleatorias y construye las imágenes (varios minutos).
+   - Espera a que los 7 contenedores estén sanos y abre <http://localhost:8080/>.
+3. Para detenerlo: doble clic en **`DETENER_H2OPTIMA.cmd`**.
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements\dev.txt
-Copy-Item .env.example .env
-.\scripts\setup.ps1
-```
-
-El script comprueba la conexión configurada en `.env`, aplica las migraciones y
-carga el catálogo de demostración.
-
-## Ejecución diaria
-
-La forma recomendada en Windows comprueba PostgreSQL, aplica migraciones,
-inicia Django sin el recargador problemático y abre el acceso institucional:
+Equivalente desde PowerShell:
 
 ```powershell
-.\scripts\start_local.ps1
+docker compose up -d --build   # iniciar
+docker compose ps              # estado de cada microservicio
+docker compose logs -f ms-ia   # registros de un servicio
+docker compose down            # detener
 ```
 
-También puedes hacer doble clic en `INICIAR_H2OPTIMA.cmd` desde el Explorador de
-archivos. El iniciador aplica migraciones, espera hasta que Django responda y solo
-entonces abre el navegador. No cierres su ventana mientras utilices el sistema.
-En Windows, el iniciador utiliza `.venv-windows` cuando existe y conserva `.venv`
-como alternativa para otros equipos.
-La dirección estable del proyecto en este equipo es <http://[::1]:8080/>. Si prefieres
-iniciarlo manualmente, usa:
+### Primer jefe
 
 ```powershell
-.\.venv-windows\Scripts\python.exe -u backend\manage.py runserver "[::1]:8080" --ipv6 --noreload --no-color
+.\scripts\crear_jefe.ps1 -Email jefe@jiquilpan.gob.mx -Nombre "José de Jesús" -Apellidos "Téllez Olloqui"
 ```
 
-Rutas disponibles:
+La terminal pide la contraseña dos veces. Después entra con el selector **Jefe**
+y crea a los trabajadores desde **Nueva cuenta**.
 
-- Acceso institucional: <http://[::1]:8080/cuenta/acceso/>
-- Panel protegido de jefatura: <http://[::1]:8080/cuenta/jefatura/>
-- Aplicación protegida: <http://[::1]:8080/pronostico/>
-- Metodología e historial: <http://[::1]:8080/metodologia/>
-- Administración Django: <http://[::1]:8080/admin/>
-- Salud de la API: <http://[::1]:8080/api/v1/health/>
+### Traer los datos de la versión anterior (opcional, una sola vez)
 
-### Crear la primera cuenta de jefe
-
-La primera cuenta de jefatura se crea una sola vez desde la terminal. Usa el
-correo institucional como nombre de usuario:
+Si ya tenías usuarios y pronósticos en PostgreSQL 18 (puerto 5433), con los
+contenedores encendidos ejecuta:
 
 ```powershell
-.\.venv\Scripts\python.exe backend\manage.py create_h2optima_boss --email jefe@jiquilpan.gob.mx --first-name "Nombre" --last-name "Apellidos"
+.\.venv-windows\Scripts\python.exe scripts\migrar_datos_monolito.py
 ```
 
-Después selecciona **Jefe** en la pantalla de acceso. Desde su panel podrá crear
-trabajadores, generar o restablecer credenciales, bloquear cuentas y consultar
-la actividad de cada persona. Los trabajadores no pueden registrarse por sí
-mismos ni abrir el panel de jefatura.
+Copia usuarios (conservan su contraseña), perfiles, bitácora y pronósticos a las
+nuevas bases. Hazlo **antes** de crear un jefe nuevo.
 
-Para consultar las cuentas guardadas en PostgreSQL desde la terminal:
+## Direcciones
 
-```powershell
-.\.venv\Scripts\python.exe backend\manage.py list_h2optima_users
-```
+| Dirección | Contenido |
+| --- | --- |
+| <http://localhost:8080/> | Portal (acceso de trabajador y jefe) |
+| <http://localhost:8080/api/ia/docs> | Documentación interactiva de ms-ia (FastAPI/Swagger) |
+| <http://localhost:8080/gateway/health> | Estado del gateway |
+| `localhost:5434` | PostgreSQL para pgAdmin (usuario y contraseña en `.env`) |
 
-La tabla física es `auth_user`. La columna `password` contiene únicamente un
-hash irreversible y su estructura está documentada en
-[`database/schema/USUARIOS.md`](database/schema/USUARIOS.md).
+## API de los microservicios
 
-Los datos permanecen en el servicio de Windows `postgresql-x64-18` y pueden
-consultarse con pgAdmin 4 en `localhost:5433`.
+Todas las rutas (excepto `health` y `login`) requieren `Authorization: Bearer <token>`.
 
-## API principal
+**ms-usuarios** — `/api/usuarios/`
 
-| Método | Ruta | Propósito |
+| Método | Ruta | Descripción |
 | --- | --- | --- |
-| `GET` | `/api/v1/health/` | Confirma que Django responde. |
-| `GET` | `/api/v1/predicciones/modelo/` | Devuelve el estado y metadatos del modelo. |
-| `POST` | `/api/v1/predicciones/demanda/` | Genera y registra un pronóstico. |
+| `POST` | `auth/login/` | `{email, password, rol}` → token JWT y datos del usuario |
+| `GET` | `auth/me/` | Usuario actual (falla si la cuenta está bloqueada) |
+| `POST` | `auth/renovar/` | Token nuevo con rol y región actuales |
+| `POST` | `auth/logout/` | Registra el cierre de sesión |
+| `GET/POST` | `trabajadores/` | Listar (con `?buscar=`) o crear trabajador · jefe |
+| `GET/PATCH` | `trabajadores/<id>/` | Consultar o editar · jefe |
+| `POST` | `trabajadores/<id>/estado/` | Bloquear / activar · jefe |
+| `POST` | `trabajadores/<id>/contrasena/` | Nueva contraseña temporal · jefe |
+| `GET/POST` | `actividad/` | Leer bitácora (jefe) o registrar una acción (servicios) |
+| `GET` | `resumen/` | Totales para el panel · jefe |
 
-Ejemplo mínimo de solicitud automática:
+**ms-zonas** — `/api/zonas/`
 
-```json
-{
-  "zona": "JIQ-CEN",
-  "fecha": "2026-10-05"
-}
-```
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| `GET` | `zonas/` · `zonas/<clave>/` | Catálogo de colonias |
+| `GET` | `zonas/<clave>/variables/?fecha=` | Las 11 variables automáticas para el modelo |
+| `GET` | `calendario/` | Fechas mínima y máxima pronosticables |
+| `GET` | `historial/` | Consumo y nivel medio por día |
+
+**ms-pronosticos** — `/api/pronosticos/`
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| `POST` | `demanda/` | Genera y guarda un pronóstico (`modo`: automático o manual) |
+| `GET` | `modelo/` | Estado del modelo (consulta a ms-ia) |
+| `GET` | `registros/?alcance=hoy` · `?usuario=<id>` | Pronósticos para jefatura |
+| `GET` | `registros/<folio>/` | Un pronóstico |
+| `GET` | `resumen/` | Totales por día y por trabajador · jefe |
+
+**ms-ia** — `/api/ia/`
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| `GET` | `modelo` | Métricas, versión, zonas y variables del modelo |
+| `POST` | `predecir` | Demanda estimada a partir de las variables |
+| `GET` | `docs` | Swagger generado por FastAPI |
 
 ## Inteligencia artificial
 
-El modelo utiliza variables climáticas, operativas, incidencias, calendario y
-rezagos históricos de consumo. El backend reúne automáticamente esas variables,
-carga el pipeline XGBoost y guarda la procedencia de los datos usados.
+El modelo vive en `ml/artifacts/` y se monta en `ms-ia` como volumen de solo
+lectura: para cambiarlo basta reemplazar los archivos y ejecutar
+`docker compose restart ms-ia`.
 
-Métricas sobre el conjunto sintético de prueba:
-
-| Métrica | Resultado |
+| Métrica (datos sintéticos de prueba) | Resultado |
 | --- | ---: |
 | R² | 0.9519 |
 | MAPE | 2.854 % |
 | MAE | 31.892 m³ |
 | RMSE | 40.545 m³ |
 
-Estas métricas demuestran el funcionamiento técnico con datos sintéticos; no
-equivalen a una validación operativa con datos oficiales de consumo.
+Estas métricas demuestran el funcionamiento técnico; no equivalen a una
+validación con datos oficiales de consumo.
 
-Para reconstruir los artefactos después de cambiar de plataforma:
+## Pruebas
 
-```powershell
-.\.venv\Scripts\python.exe ml\rebuild_model.py
-```
-
-## Calidad y pruebas
+Cada microservicio se prueba por separado (las bases se simulan con SQLite y
+los demás servicios con respuestas falsas):
 
 ```powershell
-.\.venv\Scripts\python.exe backend\manage.py check
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m ruff check backend ml
+cd services\ms-usuarios
+python manage.py test --settings=config.settings_test
 ```
 
-GitHub Actions ejecuta estas comprobaciones en cada cambio enviado a `main` y
-en cada pull request. Las pruebas unitarias locales usan una base SQLite efímera
-que se elimina al terminar; la aplicación y la integración automática continúan
-validándose con PostgreSQL/PostGIS.
+| Servicio | Pruebas |
+| --- | ---: |
+| ms-usuarios | 14 |
+| ms-zonas | 9 |
+| ms-pronosticos | 8 |
+| web | 13 |
+| ms-ia | 12 |
 
-## Variables y seguridad
+GitHub Actions ejecuta las pruebas de los cinco servicios, `ruff` y la
+validación de `docker-compose.yml` en cada cambio a `main`.
 
-`.env.example` documenta la configuración necesaria. El archivo `.env` real no
-se versiona porque puede contener secretos. Antes de un despliegue se deben
-cambiar `DJANGO_SECRET_KEY` y `POSTGRES_PASSWORD`, desactivar el modo de
-depuración y configurar los dominios permitidos.
+## Gestión del proyecto en Jira
 
-Las contraseñas de los trabajadores se almacenan únicamente mediante el hash
-seguro de Django y nunca aparecen en la bitácora. La contraseña inicial sigue la
-regla solicitada para el prototipo (`ApellidoPaterno@`) y solo se muestra al jefe
-al crearla o restablecerla. El panel registra accesos, consultas, pronósticos y
-cambios de cuentas con fecha, resultado e IP. En una implantación gubernamental
-debe exigirse el cambio de contraseña en el primer acceso.
+La planeación y el seguimiento se realizan en el tablero de
+[H2Optima Jiquilpan en Jira](https://h2optima-jiquilpan.atlassian.net/jira/software/projects/TAREA/boards/1).
+Las actividades usan la clave `TAREA-#`, se agrupan en sprints y se dividen en
+subtareas con responsable, prioridad, dificultad y fecha.
 
-## Flujo de colaboración
+## Colaboración
 
 1. Actualizar `main` y crear una rama: `git switch -c feature/nombre-corto`.
-2. Realizar un cambio pequeño y verificable.
-3. Ejecutar las pruebas y el analizador de código.
-4. Crear un commit claro, por ejemplo: `feat: agrega historial por zona`.
-5. Subir la rama y abrir un pull request para revisión.
+2. Cambiar **un solo microservicio** por rama cuando sea posible.
+3. Ejecutar las pruebas del servicio modificado.
+4. Commit claro, por ejemplo: `feat(ms-zonas): agrega filtro por colonia`.
+5. Abrir un pull request para revisión.
 
 Las reglas completas están en [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Estado y siguientes pasos
+## Siguientes pasos
 
-La versión actual es un **prototipo funcional para demostración escolar**. Los
-siguientes incrementos recomendados son cambio obligatorio de contraseña,
-incorporación de datos oficiales validados, monitoreo continuo del modelo y optimización del
-plan de tandeo con restricciones hidráulicas reales.
+- Mejorar el modelo de machine learning y versionarlo en `ms-ia`.
+- Microservicio de notificaciones (mensajes ante presión alta o fugas).
+- Optimizador del plan de tandeo con restricciones hidráulicas.
+- Cambio obligatorio de contraseña en el primer acceso.
 
 ## Equipo
 
-- José de Jesús Téllez Olloqui — backend, integración, IA y documentación.
+- José de Jesús Téllez Olloqui — backend, microservicios, IA y documentación.
 - Diego Lomelí — frontend, validación funcional y apoyo en gestión del proyecto.
 
 ## Uso responsable

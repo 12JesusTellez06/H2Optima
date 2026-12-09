@@ -1,9 +1,7 @@
-# PostgreSQL/PostGIS
+# Inicialización de PostgreSQL en Docker
 
-Esta carpeta pertenece exclusivamente a la infraestructura de la base de datos.
+`init/01_bases_por_servicio.sql` se ejecuta automáticamente **solo la primera vez**
+que se crea el volumen `h2optima_ms_pgdata` y crea una base por microservicio.
 
-- `init/001_extensions.sql` habilita PostGIS y pgcrypto al crear un volumen nuevo.
-- El contenido persistente no se guarda aqui: Docker lo mantiene en el volumen `h2optima_postgres_data`.
-- Las migraciones de tablas siguen en cada aplicacion Django para conservar su historial versionado.
-
-La interfaz web no debe almacenar datos operativos en archivos HTML, JavaScript o JSON locales.
+Las tablas no se definen aquí: cada microservicio aplica sus migraciones de
+Django al iniciar (`entrypoint.py`).

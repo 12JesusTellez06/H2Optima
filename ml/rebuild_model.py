@@ -22,9 +22,7 @@ from sklearn.preprocessing import OneHotEncoder
 from xgboost import XGBRegressor
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DATASET_PATH = (
-    PROJECT_ROOT / "data" / "processed" / "h2optima_jiquilpan_dataset_sintetico.csv"
-)
+DATASET_PATH = PROJECT_ROOT / "data" / "processed" / "h2optima_jiquilpan_dataset_sintetico.csv"
 ARTIFACT_DIR = PROJECT_ROOT / "ml" / "artifacts"
 METADATA_PATH = ARTIFACT_DIR / "metadatos_modelo.json"
 MODEL_PATH = ARTIFACT_DIR / "h2optima_xgboost_pipeline.joblib"
@@ -32,8 +30,16 @@ PREPROCESSOR_PATH = ARTIFACT_DIR / "h2optima_preprocessor.joblib"
 BOOSTER_PATH = ARTIFACT_DIR / "h2optima_xgboost_booster.json"
 
 REAL_ZONES = (
-    "Centro", "18 de Marzo", "Arboledas", "Camelinas", "Candelillas",
-    "El Fresno", "El Estadio", "Independencia", "La Selva", "Las Palmas",
+    "Centro",
+    "18 de Marzo",
+    "Arboledas",
+    "Camelinas",
+    "Candelillas",
+    "El Fresno",
+    "El Estadio",
+    "Independencia",
+    "La Selva",
+    "Las Palmas",
 )
 
 
@@ -45,8 +51,7 @@ def calculate_metrics(actual, predicted):
             float(
                 np.mean(
                     np.abs(
-                        (np.asarray(actual) - predicted)
-                        / np.maximum(np.abs(np.asarray(actual)), 1)
+                        (np.asarray(actual) - predicted) / np.maximum(np.abs(np.asarray(actual)), 1)
                     )
                 )
                 * 100
@@ -77,8 +82,7 @@ def main():
     test = data[data["fecha"] >= test_start].copy()
 
     parameters = {
-        key.removeprefix("modelo__"): value
-        for key, value in metadata["mejores_parametros"].items()
+        key.removeprefix("modelo__"): value for key, value in metadata["mejores_parametros"].items()
     }
     parameters.update(
         objective="reg:squarederror",

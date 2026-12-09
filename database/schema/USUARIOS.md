@@ -1,6 +1,7 @@
 # Tabla de usuarios y credenciales
 
-Django almacena todas las cuentas en la tabla PostgreSQL `auth_user`. No se
+El microservicio ms-usuarios almacena todas las cuentas en la tabla `auth_user`
+de su base `h2o_usuarios` (PostgreSQL en Docker, puerto 5434 para pgAdmin). No se
 duplica la contraseña en otra tabla porque eso produciría inconsistencias y un
 riesgo de seguridad.
 

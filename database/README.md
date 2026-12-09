@@ -1,40 +1,40 @@
-# Base de datos PostgreSQL 18
+# Bases de datos
 
-H2Optima utiliza la instalación local de PostgreSQL 18.6 x64. Django, la
-interfaz y la IA se ejecutan fuera del servidor y se conectan con los valores de
-`.env`.
+H2Optima sigue el patrón **una base de datos por microservicio**. Un solo
+contenedor `postgres` (PostgreSQL 16) aloja tres bases independientes:
 
-## Conexión activa
+| Base | Dueño | Tablas principales |
+| --- | --- | --- |
+| `h2o_usuarios` | ms-usuarios | `auth_user`, `usuarios_operatorprofile`, `usuarios_activitylog` |
+| `h2o_zonas` | ms-zonas | `zonas_zone`, `zonas_telemetryreading`, `zonas_dailyincidentaggregate` |
+| `h2o_pronosticos` | ms-pronosticos | `pronosticos_demandforecast` |
 
-- servidor: `localhost`;
-- IP: `127.0.0.1`;
-- puerto: `5433`;
-- base: `h2optima`;
-- usuario de la aplicación: `h2optima`;
-- servicio de Windows: `postgresql-x64-18`;
-- administrador gráfico: pgAdmin 4.
+`ms-ia` y `web` no tienen base de datos.
 
-El usuario `postgres` se reserva para administración. La aplicación usa el rol
-separado `h2optima`, con acceso únicamente a su propia base.
+Ningún servicio se conecta a la base de otro. Cuando ms-pronosticos necesita el
+nombre de una zona lo pide a ms-zonas por HTTP, y guarda una copia junto al
+pronóstico para que el historial sea trazable.
 
 ## Carpetas
 
-- `schema/`: modelo entidad-relación y documentación técnica;
-- `seeds/`: catálogos versionados;
-- `docker/`: inicialización de la alternativa opcional con Docker.
+- `docker/init/01_bases_por_servicio.sql`: crea las tres bases la primera vez que se crea el volumen.
+- `schema/`: modelo entidad-relación y documentación de la tabla de usuarios.
+- `seeds/zonas_jiquilpan.csv`: catálogo de colonias (ms-zonas lo carga solo con `seed_jiquilpan`).
 
-Las cuentas institucionales viven en `auth_user`. Consulta
-`schema/USUARIOS.md` para conocer sus columnas y la consulta SQL segura.
+Las tablas las crea cada microservicio con sus propias migraciones al arrancar.
+Los datos persisten en el volumen de Docker `h2optima_ms_pgdata`.
 
-## Consulta en pgAdmin
+## Consultar con pgAdmin
 
-Despliega `Servers > PostgreSQL 18 > Databases > h2optima > Schemas > public >
-Tables`. Si la base no aparece inmediatamente, usa **Refresh** sobre
-`Databases`.
+1. Clic derecho en **Servers → Register → Server**.
+2. Nombre: `H2Optima Docker`.
+3. Conexión: host `localhost`, puerto `5434`, usuario y contraseña de `POSTGRES_USER` /
+   `POSTGRES_PASSWORD` en `.env`.
+4. Despliega `Databases`: aparecen `h2o_usuarios`, `h2o_zonas` y `h2o_pronosticos`.
 
-## Alternativa Docker
+## Reiniciar desde cero
 
-`docker-compose.yml` se conserva para pruebas aisladas. Usa el puerto anfitrión
-`5432` mediante `POSTGRES_DOCKER_PORT`, por lo que no interfiere con PostgreSQL
-18 en el puerto `5433`. No deben ejecutarse ambas bases como si fueran la misma:
-la conexión activa siempre es la indicada en `.env`.
+```powershell
+docker compose down -v   # ¡borra el volumen y todos los datos!
+docker compose up -d --build
+```

@@ -1,0 +1,21 @@
+{% extends "accounts/boss_base.html" %}
+{% block boss_content %}
+<div class="worker-heading">
+    <div class="person-hero"><span>{{ worker.nombres|slice:":1" }}{{ worker.apellidos|slice:":1" }}</span><div><h2>{{ worker.nombre_completo|default:"Sin nombre" }}</h2><p>{{ worker.email }}</p><em>{% if worker.activo %}Cuenta activa{% else %}Cuenta bloqueada{% endif %}</em></div></div>
+    <a class="primary-link" href="{% url 'accounts:boss_worker_forecasts' worker.id %}">Ver {{ worker.pronosticos_total }} pronósticos →</a>
+</div>
+<div class="detail-grid">
+    <section class="boss-card">
+        <div class="card-title"><div><p>Edición</p><h2>Datos y región asignada</h2></div></div>
+        <form method="post" class="boss-form" novalidate>{% csrf_token %}<input type="hidden" name="action" value="update_worker">
+            {% for field in worker_form %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}{% endfor %}
+            <button class="primary-button" type="submit">Guardar cambios <span>✓</span></button>
+        </form>
+    </section>
+    <aside class="stacked-panels">
+        <section class="boss-card account-card"><div class="card-title"><div><p>Acceso</p><h2>Correo y contraseña</h2></div></div><div class="account-body"><label>Correo institucional</label><div class="credential-line"><code>{{ worker.email }}</code><button type="button" data-copy="{{ worker.email }}">Copiar</button></div>{% if credentials %}<label>Nueva contraseña temporal</label><div class="credential-line success"><code>{{ credentials.password }}</code><button type="button" data-copy="{{ credentials.password }}">Copiar</button></div><small class="security-note">Esta contraseña se muestra una sola vez.</small>{% else %}<label>Contraseña actual</label><div class="protected-password"><strong>••••••••••••</strong><span>Protegida mediante hash; no es recuperable.</span></div>{% endif %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="reset_password"><button class="secondary-button" type="submit">Generar nueva contraseña</button></form></div></section>
+        <section class="boss-card account-card"><div class="card-title"><div><p>Estado</p><h2>Control de cuenta</h2></div></div><div class="account-body"><p>{% if worker.activo %}El trabajador puede iniciar sesión y utilizar su región asignada.{% else %}El acceso está bloqueado hasta que vuelvas a activarlo.{% endif %}</p><form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle_worker"><button class="secondary-button {% if worker.activo %}danger{% endif %}" type="submit">{% if worker.activo %}Bloquear cuenta{% else %}Activar cuenta{% endif %}</button></form></div></section>
+    </aside>
+</div>
+<section class="boss-card activity-card"><div class="card-title"><div><p>Seguimiento</p><h2>Actividad reciente del trabajador</h2></div></div>{% include "accounts/partials/activity_list.html" with activities=recent_activities %}</section>
+{% endblock %}

@@ -1,0 +1,339 @@
+"""El portal se prueba simulando las respuestas HTTP de los microservicios."""
+
+import json
+from datetime import date, timedelta
+from unittest.mock import patch
+
+import requests
+from django.test import SimpleTestCase, override_settings
+
+TOMORROW = (date.today() + timedelta(days=1)).isoformat()
+WORKER = {
+    "id": 7,
+    "email": "ca1rte2@jiquilpan.gob.mx",
+    "nombres": "Carlos",
+    "apellidos": "Téllez Ruiz",
+    "nombre_completo": "Carlos Téllez Ruiz",
+    "apellido_paterno": "Téllez",
+    "apellido_materno": "Ruiz",
+    "rol": "trabajador",
+    "activo": True,
+    "zona": {"codigo": "JIQ-CEN", "nombre": "Centro"},
+    "ultimo_acceso": None,
+    "actividad_total": 3,
+    "ultima_actividad": "2026-12-08T10:15:00-06:00",
+}
+BOSS = {
+    **WORKER,
+    "id": 1,
+    "nombres": "José",
+    "nombre_completo": "José Téllez",
+    "rol": "jefe",
+    "zona": None,
+}
+ZONES = [
+    {"codigo": "JIQ-CEN", "nombre": "Centro", "tipo": "Colonia"},
+    {"codigo": "JIQ-PAL", "nombre": "Las Palmas", "tipo": "Colonia"},
+]
+FORECAST = {
+    "id": 31,
+    "creado_por": {
+        "id": 7,
+        "nombre_completo": "Carlos Téllez Ruiz",
+        "email": "x",
+        "rol": "trabajador",
+    },
+    "zona": {"codigo": "JIQ-CEN", "nombre": "Centro"},
+    "fecha_objetivo": TOMORROW,
+    "demanda_m3": 1400.0,
+    "inferior_m3": 1320.0,
+    "superior_m3": 1480.0,
+    "presion": "media",
+    "creado": "2026-12-08T09:00:00-06:00",
+}
+
+
+class FakeResponse:
+    def __init__(self, status_code, data):
+        self.status_code = status_code
+        self._data = data
+        self.text = json.dumps(data)
+
+    def json(self):
+        return self._data
+
+
+class FakeServices:
+    """Responde como lo harían ms-usuarios, ms-zonas y ms-pronosticos."""
+
+    def __init__(self, user=WORKER, down=()):
+        self.user = user
+        self.down = set(down)
+        self.calls = []
+
+    def __call__(self, method, url, headers=None, timeout=None, params=None, json=None):
+        self.calls.append((method, url, json))
+        service = url.split("//")[1].split(":")[0]
+        if service in self.down:
+            raise requests.ConnectionError("caído")
+        path = url.split(":8000")[1]
+        routes = {
+            ("POST", "/api/usuarios/auth/login/"): lambda: self.login(json),
+            ("GET", "/api/usuarios/auth/me/"): (200, self.user),
+            ("POST", "/api/usuarios/auth/logout/"): (200, {}),
+            ("POST", "/api/usuarios/auth/renovar/"): (
+                200,
+                {"token": "jwt-renovado", "usuario": self.user},
+            ),
+            ("POST", "/api/usuarios/actividad/"): (201, {}),
+            ("GET", "/api/usuarios/resumen/"): (
+                200,
+                {"trabajadores": 1, "activos": 1, "actividad_hoy": 4},
+            ),
+            ("GET", "/api/usuarios/trabajadores/"): (200, [dict(WORKER)]),
+            ("GET", "/api/usuarios/trabajadores/7/"): (200, dict(WORKER)),
+            ("POST", "/api/usuarios/trabajadores/"): (
+                201,
+                {
+                    "trabajador": WORKER,
+                    "credenciales": {"email": "jo4jete1ol@jiquilpan.gob.mx", "password": "Tellez@"},
+                },
+            ),
+            ("POST", "/api/usuarios/trabajadores/7/contrasena/"): (
+                200,
+                {"email": WORKER["email"], "password": "Tellez@"},
+            ),
+            ("GET", "/api/usuarios/actividad/"): (
+                200,
+                [
+                    {
+                        "usuario": {"nombre_completo": "Carlos"},
+                        "accion_display": "Pronóstico generado",
+                        "modulo": "Pronóstico",
+                        "descripcion": "Generó el pronóstico #31",
+                        "exitoso": True,
+                        "ip": "10.0.0.1",
+                        "fecha": "2026-12-08T09:00:00-06:00",
+                    }
+                ],
+            ),
+            ("GET", "/api/zonas/zonas/"): (200, ZONES),
+            ("GET", "/api/zonas/calendario/"): (
+                200,
+                {"fecha_minima": "2026-11-15", "fecha_maxima": "2026-12-23"},
+            ),
+            ("GET", "/api/zonas/historial/"): (
+                200,
+                {
+                    "zonas_activas": 10,
+                    "fecha_minima": "2026-11-15",
+                    "dias": [
+                        {
+                            "fecha": "2026-12-08",
+                            "zonas": 10,
+                            "consumo_total": 11000.5,
+                            "nivel_promedio": 64.2,
+                            "analizable": True,
+                        },
+                        {
+                            "fecha": "2026-11-08",
+                            "zonas": 10,
+                            "consumo_total": 10800.0,
+                            "nivel_promedio": 63.0,
+                            "analizable": False,
+                        },
+                    ],
+                },
+            ),
+            ("GET", "/api/pronosticos/resumen/"): (
+                200,
+                {"hoy": 2, "total": 5, "por_usuario": {"7": 5}},
+            ),
+            ("GET", "/api/pronosticos/registros/"): (200, [FORECAST]),
+            ("GET", "/api/pronosticos/modelo/"): (
+                200,
+                {"disponible": True, "metricas_prueba": {"R2": 0.95}},
+            ),
+            ("POST", "/api/pronosticos/demanda/"): lambda: self.forecast(json),
+        }
+        route = routes.get((method, path), (404, {"detalle": f"Ruta simulada inexistente {path}"}))
+        status, data = route() if callable(route) else route
+        return FakeResponse(status, data)
+
+    def login(self, payload):
+        if payload["password"] != "Correcta@":
+            return 401, {"detalle": "Correo o contraseña incorrectos, o la cuenta está bloqueada."}
+        return 200, {
+            "token": "jwt-de-prueba",
+            "usuario": self.user,
+            "destino": "jefatura" if payload["rol"] == "jefe" else "pronostico",
+        }
+
+    def forecast(self, payload):
+        if payload and payload.get("zona") != "JIQ-CEN":
+            return 403, {"detalle": "Solo puedes generar pronósticos para tu región asignada."}
+        return 200, {"pronostico_id": 32, "demanda_predicha_m3": 1450.2}
+
+
+@override_settings(
+    USUARIOS_URL="http://ms-usuarios:8000",
+    ZONAS_URL="http://ms-zonas:8000",
+    PRONOSTICOS_URL="http://ms-pronosticos:8000",
+)
+class PortalTests(SimpleTestCase):
+    def sign_in(self, services, role="trabajador"):
+        action = "boss_login" if role == "jefe" else "worker_login"
+        prefix = "boss" if role == "jefe" else "worker"
+        with patch("portal.api.requests.request", side_effect=services):
+            return self.client.post(
+                "/cuenta/acceso/",
+                {
+                    "action": action,
+                    f"{prefix}-username": "a@jiquilpan.gob.mx",
+                    f"{prefix}-password": "Correcta@",
+                },
+            )
+
+    def test_home_sends_anonymous_users_to_access(self):
+        self.assertRedirects(self.client.get("/"), "/cuenta/acceso/", fetch_redirect_response=False)
+
+    def test_boss_page_requires_session(self):
+        response = self.client.get("/cuenta/jefatura/")
+        self.assertRedirects(
+            response, "/cuenta/acceso/?next=%2Fcuenta%2Fjefatura%2F", fetch_redirect_response=False
+        )
+
+    def test_wrong_password_shows_message(self):
+        services = FakeServices()
+        with patch("portal.api.requests.request", side_effect=services):
+            response = self.client.post(
+                "/cuenta/acceso/",
+                {
+                    "action": "worker_login",
+                    "worker-username": "a@jiquilpan.gob.mx",
+                    "worker-password": "mala",
+                },
+            )
+        self.assertContains(response, "Correo o contraseña incorrectos")
+
+    def test_worker_sees_only_his_region_and_forecast_page(self):
+        services = FakeServices()
+        response = self.sign_in(services)
+        self.assertRedirects(response, "/pronostico/", fetch_redirect_response=False)
+        with patch("portal.api.requests.request", side_effect=services):
+            page = self.client.get("/pronostico/")
+        self.assertContains(page, 'value="JIQ-CEN"')
+        self.assertNotContains(page, 'value="JIQ-PAL"')
+        self.assertContains(page, 'min="2026-11-15"')
+        self.assertIn(
+            (
+                "POST",
+                "http://ms-usuarios:8000/api/usuarios/actividad/",
+                {
+                    "accion": "VIEW",
+                    "modulo": "Pronóstico",
+                    "descripcion": "Consultó el módulo de pronóstico.",
+                    "servicio": "web",
+                },
+            ),
+            services.calls,
+        )
+
+    def test_worker_cannot_open_boss_panel(self):
+        services = FakeServices()
+        self.sign_in(services)
+        with patch("portal.api.requests.request", side_effect=services):
+            self.assertEqual(self.client.get("/cuenta/jefatura/").status_code, 403)
+
+    def test_methodology_lists_history(self):
+        services = FakeServices()
+        self.sign_in(services)
+        with patch("portal.api.requests.request", side_effect=services):
+            page = self.client.get("/metodologia/")
+        self.assertContains(page, "Analizar día")
+        self.assertContains(page, "Solo consulta")
+        self.assertContains(page, "10 de 10")
+
+    def test_boss_dashboard_workers_and_forecast_pages(self):
+        services = FakeServices(user=BOSS)
+        self.assertRedirects(
+            self.sign_in(services, "jefe"), "/cuenta/jefatura/", fetch_redirect_response=False
+        )
+        with patch("portal.api.requests.request", side_effect=services):
+            dashboard = self.client.get("/cuenta/jefatura/")
+            workers = self.client.get("/cuenta/jefatura/personal/?buscar=centro")
+            individual = self.client.get("/cuenta/jefatura/personal/7/pronosticos/")
+            today = self.client.get("/cuenta/jefatura/pronosticos/hoy/")
+            detail = self.client.get("/cuenta/jefatura/personal/7/")
+        self.assertContains(dashboard, "Carlos Téllez Ruiz")
+        self.assertContains(workers, "Ver y editar")
+        self.assertContains(workers, "Centro")
+        self.assertContains(workers, ">5 <span>")
+        self.assertContains(individual, "Pronósticos individuales")
+        self.assertContains(individual, "1400")
+        self.assertContains(today, "Todos los pronósticos generados hoy")
+        self.assertContains(detail, 'value="JIQ-CEN" selected')
+
+    def test_boss_creates_worker_and_resets_password(self):
+        services = FakeServices(user=BOSS)
+        self.sign_in(services, "jefe")
+        with patch("portal.api.requests.request", side_effect=services):
+            created = self.client.post(
+                "/cuenta/jefatura/personal/nuevo/",
+                {
+                    "given_names": "José de Jesús",
+                    "paternal_surname": "Téllez",
+                    "maternal_surname": "Olloqui",
+                    "zone": "JIQ-CEN",
+                },
+            )
+            reset = self.client.post("/cuenta/jefatura/personal/7/", {"action": "reset_password"})
+        self.assertContains(created, "Credenciales generadas")
+        self.assertContains(created, "Tellez@")
+        self.assertContains(reset, "Nueva contraseña temporal")
+
+    def test_browser_api_relays_to_ms_pronosticos(self):
+        services = FakeServices()
+        self.sign_in(services)
+        with patch("portal.api.requests.request", side_effect=services):
+            ok = self.client.post(
+                "/portal-api/demanda/", {"zona": "JIQ-CEN"}, content_type="application/json"
+            )
+            denied = self.client.post(
+                "/portal-api/demanda/", {"zona": "JIQ-PAL"}, content_type="application/json"
+            )
+            model = self.client.get("/portal-api/modelo/")
+        self.assertEqual(ok.json()["pronostico_id"], 32)
+        self.assertEqual(denied.status_code, 403)
+        self.assertTrue(model.json()["disponible"])
+
+    def test_browser_api_without_session_returns_401_json(self):
+        response = self.client.get("/portal-api/modelo/")
+        self.assertEqual(response.status_code, 401)
+
+    def test_friendly_page_when_a_service_is_down(self):
+        services = FakeServices()
+        self.sign_in(services)
+        services.down.add("ms-zonas")
+        with patch("portal.api.requests.request", side_effect=services):
+            page = self.client.get("/pronostico/")
+        self.assertEqual(page.status_code, 503)
+        self.assertContains(page, "ms-zonas", status_code=503)
+
+    def test_token_is_renewed_when_the_boss_changes_the_region(self):
+        services = FakeServices()
+        self.sign_in(services)
+        services.user = {**WORKER, "zona": {"codigo": "JIQ-PAL", "nombre": "Las Palmas"}}
+        with patch("portal.api.requests.request", side_effect=services):
+            page = self.client.get("/pronostico/")
+        self.assertContains(page, 'value="JIQ-PAL"')
+        self.assertIn(
+            ("POST", "http://ms-usuarios:8000/api/usuarios/auth/renovar/", {}), services.calls
+        )
+
+    def test_logout_clears_session(self):
+        services = FakeServices()
+        self.sign_in(services)
+        with patch("portal.api.requests.request", side_effect=services):
+            self.client.post("/cuenta/cerrar-sesion/")
+        self.assertEqual(self.client.get("/pronostico/").status_code, 302)

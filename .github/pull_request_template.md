@@ -4,12 +4,13 @@ Describe de forma breve el cambio realizado.
 
 ## Jira
 
-- Actividad: `SCRUM-___`
+- Actividad: `TAREA-___`
+- Microservicio(s): `ms-___`
 
 ## Comprobaciones
 
-- [ ] Django no reporta problemas con `manage.py check`.
-- [ ] Las pruebas pasan con `pytest -q`.
+- [ ] Pasan las pruebas del servicio modificado (`manage.py test --settings=config.settings_test` o `pytest -q`).
+- [ ] `docker compose up -d --build` deja los 7 contenedores *healthy*.
 - [ ] Ruff no reporta errores.
 - [ ] No se incluyeron secretos ni datos personales.
 - [ ] La interfaz fue revisada si hubo cambios visuales.

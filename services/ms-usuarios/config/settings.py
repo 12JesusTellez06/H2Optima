@@ -1,0 +1,80 @@
+"""Configuración del microservicio ms-usuarios.
+
+Responsable de: cuentas, roles (jefe / trabajador), emisión de tokens JWT
+y bitácora de actividad de todo el sistema.
+"""
+
+import os
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+SERVICE_NAME = "ms-usuarios"
+
+
+def env_list(name, default):
+    return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
+
+
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "unsafe-development-key")
+DEBUG = os.environ.get("DJANGO_DEBUG", "False").lower() == "true"
+ALLOWED_HOSTS = env_list(
+    "DJANGO_ALLOWED_HOSTS", f"localhost,127.0.0.1,[::1],{SERVICE_NAME},gateway"
+)
+
+INSTALLED_APPS = [
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "rest_framework",
+    "usuarios",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.middleware.common.CommonMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+WSGI_APPLICATION = "config.wsgi.application"
+TEMPLATES = []
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ.get("DB_NAME", "h2o_usuarios"),
+        "USER": os.environ.get("DB_USER", "h2optima"),
+        "PASSWORD": os.environ.get("DB_PASSWORD", "change-me"),
+        "HOST": os.environ.get("DB_HOST", "postgres"),
+        "PORT": os.environ.get("DB_PORT", "5432"),
+        "CONN_MAX_AGE": 60,
+    }
+}
+
+AUTH_PASSWORD_VALIDATORS = []
+LANGUAGE_CODE = "es-mx"
+TIME_ZONE = os.environ.get("TIME_ZONE", "America/Mexico_City")
+USE_I18N = True
+USE_TZ = True
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["usuarios.security.DatabaseJWTAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "UNAUTHENTICATED_USER": None,
+}
+
+# JWT compartido por todos los microservicios (solo ms-usuarios lo emite).
+JWT_SECRET = os.environ.get("JWT_SECRET", "unsafe-development-jwt-secret")
+JWT_ISSUER = "ms-usuarios"
+JWT_LIFETIME_MINUTES = int(os.environ.get("JWT_LIFETIME_MINUTES", "480"))
+
+# Otros microservicios con los que se comunica.
+ZONAS_URL = os.environ.get("ZONAS_URL", "http://ms-zonas:8000")
+SERVICE_TIMEOUT_SECONDS = float(os.environ.get("SERVICE_TIMEOUT_SECONDS", "5"))
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": "INFO"},
+}

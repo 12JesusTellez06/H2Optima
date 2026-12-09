@@ -20,8 +20,8 @@ Nombres recomendados:
 
 Usa mensajes breves en presente:
 
-- `feat: agrega filtro de historial por zona`
-- `fix: corrige validación del nivel de tanque`
+- `feat(ms-zonas): agrega filtro de historial por zona`
+- `fix(ms-pronosticos): corrige validación del nivel de tanque`
 - `docs: explica instalación con Docker`
 - `test: cubre el modo manual de predicción`
 - `chore: actualiza dependencias de desarrollo`
@@ -31,14 +31,30 @@ archivos generados por el editor.
 
 ## Verificación obligatoria
 
-Con PostgreSQL activo en Docker:
+Ejecuta las pruebas del microservicio que modificaste (no necesitan Docker):
 
 ```powershell
-docker compose up -d db
-.\.venv\Scripts\python.exe backend\manage.py check
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m ruff check backend ml
+cd services\ms-pronosticos          # o ms-usuarios, ms-zonas, web
+python manage.py test --settings=config.settings_test
+
+cd services\ms-ia
+python -m pytest -q
 ```
+
+Y comprueba que todo el sistema arranca junto:
+
+```powershell
+docker compose up -d --build
+docker compose ps                    # los 7 contenedores deben estar "healthy"
+```
+
+## Reglas de los microservicios
+
+- Un servicio **nunca** consulta la base de datos de otro: pide la información por su API.
+- Si cambias la respuesta de una API, actualiza también a quien la consume
+  (por ejemplo `services/web/portal/api.py` o `services/ms-pronosticos/pronosticos/clients.py`).
+- Los cambios de modelos requieren su migración (`python manage.py makemigrations`).
+- Los secretos solo viven en `.env`; nunca en el código.
 
 ## Pull requests
 

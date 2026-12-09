@@ -1,25 +1,145 @@
+# H2Optima · Arquitectura de microservicios
+#
+#   Navegador ──► gateway (nginx :8080)
+#                   ├── /                 ──► web            (portal, páginas)
+#                   ├── /api/usuarios/    ──► ms-usuarios    (cuentas, roles, JWT, bitácora)
+#                   ├── /api/zonas/       ──► ms-zonas       (colonias, telemetría, clima)
+#                   ├── /api/pronosticos/ ──► ms-pronosticos (orquesta y guarda pronósticos)
+#                   └── /api/ia/          ──► ms-ia          (modelo XGBoost, FastAPI)
+#
+#   postgres: una base de datos por microservicio (h2o_usuarios, h2o_zonas, h2o_pronosticos)
+#
+# Iniciar:   docker compose up -d --build
+# Estado:    docker compose ps
+# Detener:   docker compose down
+
+name: h2optima
+
+x-django-env: &django-env
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Define DJANGO_SECRET_KEY en .env}
+  DJANGO_DEBUG: ${DJANGO_DEBUG:-False}
+  JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en .env}
+  JWT_LIFETIME_MINUTES: ${JWT_LIFETIME_MINUTES:-480}
+  TIME_ZONE: ${TIME_ZONE:-America/Mexico_City}
+  TZ: ${TIME_ZONE:-America/Mexico_City}
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_USER: ${POSTGRES_USER:-h2optima}
+  DB_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+  USUARIOS_URL: http://ms-usuarios:8000
+  ZONAS_URL: http://ms-zonas:8000
+  PRONOSTICOS_URL: http://ms-pronosticos:8000
+  IA_URL: http://ms-ia:8000
+
 services:
-  db:
-    image: postgis/postgis:16-3.4
-    container_name: h2optima-db
+  postgres:
+    image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-h2optima}
+      POSTGRES_DB: postgres
       POSTGRES_USER: ${POSTGRES_USER:-h2optima}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      TZ: ${TIME_ZONE:-America/Mexico_City}
     ports:
-      - "127.0.0.1:${POSTGRES_DOCKER_PORT:-5432}:5432"
+      # Solo para consultar las tablas con pgAdmin desde Windows.
+      - "127.0.0.1:${POSTGRES_PUERTO_PGADMIN:-5434}:5432"
     volumes:
-      - h2optima_postgres:/var/lib/postgresql/data
+      - h2optima_ms_pgdata:/var/lib/postgresql/data
       - ./database/docker/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-h2optima} -d ${POSTGRES_DB:-h2optima}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-h2optima} -d h2o_pronosticos"]
       interval: 5s
       timeout: 5s
-      retries: 12
+      retries: 20
       start_period: 10s
 
-volumes:
-  h2optima_postgres:
-    name: h2optima_postgres_data
+  ms-usuarios:
+    build: ./services/ms-usuarios
+    restart: unless-stopped
+    environment:
+      <<: *django-env
+      DB_NAME: h2o_usuarios
+    depends_on:
+      postgres:
+        condition: service_healthy
 
+  ms-zonas:
+    build: ./services/ms-zonas
+    restart: unless-stopped
+    environment:
+      <<: *django-env
+      DB_NAME: h2o_zonas
+      WEATHER_ENABLED: ${WEATHER_ENABLED:-True}
+      # Carga las 10 colonias de Jiquilpan y 31 días de datos la primera vez.
+      STARTUP_COMMANDS: seed_jiquilpan --si-vacio
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ms-ia:
+    build: ./services/ms-ia
+    restart: unless-stopped
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en .env}
+      TZ: ${TIME_ZONE:-America/Mexico_City}
+    volumes:
+      # El modelo entrenado vive en ml/artifacts: al reemplazarlo basta con
+      # reiniciar ms-ia (docker compose restart ms-ia).
+      - ./ml/artifacts:/app/modelo:ro
+
+  ms-pronosticos:
+    build: ./services/ms-pronosticos
+    restart: unless-stopped
+    environment:
+      <<: *django-env
+      DB_NAME: h2o_pronosticos
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ms-zonas:
+        condition: service_healthy
+      ms-ia:
+        condition: service_healthy
+
+  web:
+    build: ./services/web
+    restart: unless-stopped
+    environment:
+      <<: *django-env
+      CSRF_TRUSTED_ORIGINS: http://localhost:${H2O_PUERTO:-8080},http://127.0.0.1:${H2O_PUERTO:-8080},http://[::1]:${H2O_PUERTO:-8080}
+    depends_on:
+      ms-usuarios:
+        condition: service_healthy
+      ms-zonas:
+        condition: service_healthy
+      ms-pronosticos:
+        condition: service_healthy
+
+  gateway:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${H2O_PUERTO:-8080}:80"
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./services/web/frontend/static:/usr/share/nginx/static:ro
+    depends_on:
+      web:
+        condition: service_healthy
+      ms-usuarios:
+        condition: service_healthy
+      ms-zonas:
+        condition: service_healthy
+      ms-pronosticos:
+        condition: service_healthy
+      ms-ia:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/gateway/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  h2optima_ms_pgdata:
+    name: h2optima_ms_pgdata

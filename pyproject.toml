@@ -1,8 +1,5 @@
-[tool.pytest.ini_options]
-DJANGO_SETTINGS_MODULE = "config.settings.test"
-pythonpath = ["backend"]
-testpaths = ["backend/apps"]
-addopts = "--strict-markers"
+# Configuración compartida de calidad de código para todos los microservicios.
+# Cada servicio tiene sus propias dependencias en services/<servicio>/requirements.txt
 
 [tool.ruff]
 target-version = "py312"
@@ -11,6 +8,11 @@ extend-exclude = ["**/migrations/*.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003", "RUF012"]
 
 [tool.ruff.lint.per-file-ignores]
-"backend/config/settings/*.py" = ["F403"]
+"services/*/config/settings_test.py" = ["F403", "F405"]
+"services/*/*/tests/*.py" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["config", "usuarios", "zonas", "pronosticos", "portal", "app"]

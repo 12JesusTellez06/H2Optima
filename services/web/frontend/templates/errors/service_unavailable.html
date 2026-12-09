@@ -1,0 +1,21 @@
+{% load static %}
+<!doctype html>
+<html lang="es-MX">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Servicio no disponible | H2Optima</title>
+    <link rel="icon" href="{% static 'img/h2optima-logo.png' %}" type="image/png">
+    <link rel="stylesheet" href="{% static 'css/h2optima.css' %}">
+</head>
+<body class="methodology-page">
+    <main class="page-shell service-down">
+        <img src="{% static 'img/h2optima-logo.png' %}" alt="" width="72" height="72">
+        <p class="eyebrow">Arquitectura de microservicios</p>
+        <h1>Un servicio no está respondiendo</h1>
+        <p>{{ message }}</p>
+        <p>Revisa en Docker Desktop que el contenedor <strong>{{ service }}</strong> esté en verde o ejecuta <code>docker compose ps</code>.</p>
+        <a class="history-action" href="/">Reintentar</a>
+    </main>
+</body>
+</html>

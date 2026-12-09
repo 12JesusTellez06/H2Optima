@@ -1,0 +1,68 @@
+{% load static %}
+<!doctype html>
+<html lang="es-MX">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Metodología, trazabilidad e historial operativo de H2Optima.">
+    <title>Metodología | H2Optima</title>
+    <link rel="icon" href="{% static 'img/h2optima-logo.png' %}" type="image/png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/h2optima.css' %}">
+</head>
+<body class="methodology-page">
+    <header class="topbar">
+        <a class="brand" href="{% url 'dashboard:forecast' %}" aria-label="Ir a H2Optima">
+            <img src="{% static 'img/h2optima-logo.png' %}" alt="" width="52" height="52">
+            <span><strong>H2Optima</strong><small>Inteligencia hídrica · Jiquilpan</small></span>
+        </a>
+        <nav aria-label="Navegación principal"><a href="{% url 'dashboard:forecast' %}">Pronóstico</a><a class="nav-active" href="{% url 'dashboard:methodology' %}">Metodología</a></nav>
+        <div class="topbar-actions">
+            {% if current_user.rol == "jefe" %}<a class="boss-link" href="{% url 'accounts:boss_dashboard' %}">Panel de jefe</a>{% endif %}
+            <div class="status-chip status-ready"><i></i> Proceso documentado</div>
+            <span class="operator-chip" title="{{ current_user.nombre_completo }}">{{ current_user.nombres|default:"Operador" }}</span>
+            <form method="post" action="{% url 'accounts:logout' %}" class="logout-form">{% csrf_token %}<button type="submit">Salir</button></form>
+        </div>
+    </header>
+
+    <main>
+        <section class="method-masthead">
+            <div class="page-shell">
+                <p class="eyebrow eyebrow-light">Metodología H2Optima</p>
+                <h1>Una predicción útil también debe poder explicarse.</h1>
+                <p>El sistema separa datos de entrada, construcción de variables, inferencia y revisión humana. Cada resultado conserva un folio y una copia de la información utilizada.</p>
+            </div>
+        </section>
+
+        <section class="method-section methodology-detail">
+            <div class="page-shell">
+                <div class="method-copy"><p class="eyebrow eyebrow-light">Flujo de trabajo</p><h2>De datos dispersos a una decisión trazable.</h2><p>En modo automático, H2Optima consulta la información disponible. En modo manual, el operador reemplaza esas entradas para evaluar un escenario sin modificar la telemetría original.</p></div>
+                <ol class="method-flow">
+                    <li><span>01</span><strong>Reunir</strong><small>Clima, telemetría e incidencias</small></li>
+                    <li><span>02</span><strong>Calcular</strong><small>Rezagos y tendencia semanal</small></li>
+                    <li><span>03</span><strong>Predecir</strong><small>XGBoost e intervalo de referencia</small></li>
+                    <li><span>04</span><strong>Revisar</strong><small>Criterio humano y bitácora</small></li>
+                </ol>
+            </div>
+        </section>
+
+        <section class="page-shell principles-section">
+            <article><span>Automatización</span><h2>Menos captura repetitiva</h2><p>Las variables operativas se calculan desde fuentes registradas y se informa su procedencia.</p></article>
+            <article><span>Control humano</span><h2>El operador conserva el criterio</h2><p>El modo manual permite probar condiciones específicas y ninguna salida acciona válvulas.</p></article>
+            <article><span>Auditoría</span><h2>Cada resultado deja evidencia</h2><p>El folio relaciona zona, fecha, versión del modelo, variables e intervalo estimado.</p></article>
+        </section>
+
+        <section class="page-shell history-section">
+            <div class="section-intro history-intro"><div><p class="eyebrow">Historial operativo</p><h2>Todos los días registrados</h2></div><p>Consulta el consumo consolidado y el nivel medio de los tanques. Los días con historial suficiente pueden enviarse directamente a Pronóstico.</p></div>
+            <div class="history-table" id="history-table">
+                <div class="history-row history-head"><span>Fecha</span><span>Zonas</span><span>Consumo total</span><span>Nivel medio</span><span>Acción</span></div>
+                {% for item in daily_history %}<div class="history-row"><strong>{{ item.fecha|date:"d M Y" }}</strong><span>{{ item.zonas }} de {{ active_zone_count }}</span><span>{{ item.consumo_total|floatformat:0 }} m³</span><span>{{ item.nivel_promedio|floatformat:1 }} %</span><span>{% if item.analizable %}<a class="history-action" href="{% url 'dashboard:forecast' %}?fecha={{ item.fecha|date:'Y-m-d' }}">Analizar día</a>{% else %}<small>Solo consulta</small>{% endif %}</span></div>{% empty %}<div class="history-empty">Todavía no hay lecturas históricas.</div>{% endfor %}
+            </div>
+        </section>
+    </main>
+
+    <footer><div class="page-shell footer-inner"><div><strong>H2Optima</strong><span>Planeación hídrica responsable para Jiquilpan</span></div><p>Modelo de apoyo a decisiones; toda acción operativa requiere validación humana.</p></div></footer>
+</body>
+</html>

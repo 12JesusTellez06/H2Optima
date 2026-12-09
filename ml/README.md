@@ -26,7 +26,7 @@ El modelo activo se encuentra en:
 - `ml/artifacts/h2optima_xgboost_pipeline.joblib`;
 - `ml/artifacts/metadatos_modelo.json`.
 
-El backend lo carga de forma diferida la primera vez que se consulta la API y lo reutiliza durante la vida del proceso. La API no reentrena el modelo.
+El microservicio `ms-ia` (FastAPI) lo carga una sola vez y lo reutiliza en cada petición. La carpeta `ml/artifacts` se monta en el contenedor como volumen de solo lectura: tras reemplazar el modelo basta ejecutar `docker compose restart ms-ia`. La API no reentrena el modelo.
 
 El pickle generado en Colab puede no ser portable entre Linux y Windows. Para reconstruir el pipeline en la plataforma local con el mismo dataset e hiperparametros:
 

@@ -1,4 +1,4 @@
-name: Calidad del proyecto
+name: Calidad de los microservicios
 
 on:
   push:
@@ -10,51 +10,58 @@ permissions:
   contents: read
 
 jobs:
-  tests:
+  django:
+    name: ${{ matrix.service }}
     runs-on: ubuntu-24.04
-    services:
-      postgres:
-        image: postgis/postgis:16-3.4
-        env:
-          POSTGRES_DB: h2optima
-          POSTGRES_USER: h2optima
-          POSTGRES_PASSWORD: h2optima_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U h2optima -d h2optima"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-
-    env:
-      DJANGO_SETTINGS_MODULE: config.settings.dev
-      DJANGO_SECRET_KEY: ci-only-secret-key
-      POSTGRES_DB: h2optima
-      POSTGRES_USER: h2optima
-      POSTGRES_PASSWORD: h2optima_ci
-      POSTGRES_HOST: 127.0.0.1
-      POSTGRES_PORT: 5432
-
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [ms-usuarios, ms-zonas, ms-pronosticos, web]
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
     steps:
-      - name: Descargar repositorio
-        uses: actions/checkout@v5
-
-      - name: Configurar Python
-        uses: actions/setup-python@v6
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements/dev.txt
-
+          cache-dependency-path: services/${{ matrix.service }}/requirements.txt
       - name: Instalar dependencias
-        run: pip install -r requirements/dev.txt
-
+        run: pip install -r requirements.txt
       - name: Revisar configuración Django
-        run: python backend/manage.py check
-
+        run: python manage.py check --settings=config.settings_test
+      - name: Verificar migraciones
+        if: matrix.service != 'web'
+        run: python manage.py makemigrations --check --dry-run --settings=config.settings_test
       - name: Ejecutar pruebas
-        run: pytest -q
+        run: python manage.py test --settings=config.settings_test
 
+  ms-ia:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: services/ms-ia
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/ms-ia/requirements.txt
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt pytest httpx
+      - name: Ejecutar pruebas
+        run: python -m pytest -q
+
+  calidad:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
       - name: Analizar código
-        run: ruff check backend ml
+        run: pip install ruff && ruff check services ml scripts
+      - name: Validar docker-compose.yml
+        run: docker compose --env-file .env.example config -q

@@ -1,0 +1,203 @@
+import re
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from rest_framework.test import APITestCase
+
+from usuarios.credentials import (
+    build_email_base,
+    generate_initial_password,
+    generate_unique_email,
+)
+from usuarios.models import ActivityLog, OperatorProfile
+from usuarios.security import decode_token, issue_token
+
+CENTRO = {"codigo": "JIQ-CEN", "nombre": "Centro"}
+
+
+class CredentialGenerationTests(APITestCase):
+    def test_builds_alias_from_significant_names_and_ignores_connectors(self):
+        self.assertEqual(build_email_base("José de Jesús", "Téllez", "Olloqui"), "jojeteol")
+
+    def test_generates_two_random_digits_and_the_institutional_domain(self):
+        local_part, domain = generate_unique_email("José de Jesús", "Téllez", "Olloqui").split("@")
+        self.assertEqual(domain, "jiquilpan.gob.mx")
+        self.assertEqual(re.sub(r"\d", "", local_part), "jojeteol")
+        self.assertEqual(len(re.findall(r"\d", local_part)), 2)
+
+    def test_builds_initial_password_from_paternal_surname(self):
+        self.assertEqual(generate_initial_password("Téllez"), "Tellez@")
+
+
+class BaseUsersTest(APITestCase):
+    def setUp(self):
+        users = get_user_model()
+        self.boss = users.objects.create_user(
+            username="jefe@jiquilpan.gob.mx",
+            email="jefe@jiquilpan.gob.mx",
+            password="Jefatura@",
+            first_name="Jose de Jesus",
+            last_name="Tellez Olloqui",
+            is_staff=True,
+        )
+        self.worker = users.objects.create_user(
+            username="ca1rte2@jiquilpan.gob.mx",
+            email="ca1rte2@jiquilpan.gob.mx",
+            password="Tellez@",
+            first_name="Carlos",
+            last_name="Téllez Ruiz",
+        )
+        OperatorProfile.objects.create(
+            user=self.worker,
+            paternal_surname="Téllez",
+            maternal_surname="Ruiz",
+            zone_code="JIQ-CEN",
+            zone_name="Centro",
+            created_by=self.boss,
+        )
+
+    def authenticate(self, user):
+        token, _ = issue_token(user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        return token
+
+
+class LoginTests(BaseUsersTest):
+    def test_worker_login_returns_token_with_role_and_zone(self):
+        response = self.client.post(
+            "/api/usuarios/auth/login/",
+            {"email": "CA1RTE2@jiquilpan.gob.mx", "password": "Tellez@", "rol": "trabajador"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        claims = decode_token(response.data["token"])
+        self.assertEqual(claims["role"], "trabajador")
+        self.assertEqual(claims["zone"], "JIQ-CEN")
+        self.assertEqual(response.data["destino"], "pronostico")
+        self.assertTrue(
+            ActivityLog.objects.filter(user=self.worker, action="LOGIN", successful=True).exists()
+        )
+
+    def test_worker_cannot_use_boss_access(self):
+        response = self.client.post(
+            "/api/usuarios/auth/login/",
+            {"email": "ca1rte2@jiquilpan.gob.mx", "password": "Tellez@", "rol": "jefe"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(ActivityLog.objects.filter(user=self.worker, successful=False).exists())
+
+    def test_wrong_password_is_rejected(self):
+        response = self.client.post(
+            "/api/usuarios/auth/login/",
+            {"email": "jefe@jiquilpan.gob.mx", "password": "otra", "rol": "jefe"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_refresh_returns_token_with_current_zone(self):
+        self.authenticate(self.worker)
+        profile = self.worker.operator_profile
+        profile.zone_code, profile.zone_name = "JIQ-PAL", "Las Palmas"
+        profile.save()
+        response = self.client.post("/api/usuarios/auth/renovar/")
+        self.assertEqual(decode_token(response.data["token"])["zone"], "JIQ-PAL")
+
+    def test_blocked_account_loses_access_immediately(self):
+        self.authenticate(self.worker)
+        self.worker.is_active = False
+        self.worker.save()
+        self.assertEqual(self.client.get("/api/usuarios/auth/me/").status_code, 401)
+
+
+class BossTests(BaseUsersTest):
+    def test_worker_cannot_list_workers(self):
+        self.authenticate(self.worker)
+        self.assertEqual(self.client.get("/api/usuarios/trabajadores/").status_code, 403)
+
+    @patch("usuarios.views.fetch_zone", return_value=CENTRO)
+    def test_boss_creates_worker_with_generated_credentials(self, fetch_zone):
+        self.authenticate(self.boss)
+        response = self.client.post(
+            "/api/usuarios/trabajadores/",
+            {
+                "nombres": "José de Jesús",
+                "apellido_paterno": "Téllez",
+                "apellido_materno": "Olloqui",
+                "zona": "JIQ-CEN",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        credentials = response.data["credenciales"]
+        self.assertTrue(credentials["email"].endswith("@jiquilpan.gob.mx"))
+        self.assertEqual(credentials["password"], "Tellez@")
+        user = get_user_model().objects.get(email=credentials["email"])
+        self.assertTrue(user.check_password("Tellez@"))
+        self.assertEqual(user.operator_profile.zone_name, "Centro")
+        self.assertEqual(response.data["trabajador"]["zona"]["codigo"], "JIQ-CEN")
+
+    @patch("usuarios.views.fetch_zone", return_value=None)
+    def test_unknown_zone_is_rejected(self, fetch_zone):
+        self.authenticate(self.boss)
+        response = self.client.post(
+            "/api/usuarios/trabajadores/",
+            {"nombres": "Ana", "apellido_paterno": "Ruiz", "apellido_materno": "Paz", "zona": "X"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_rejects_numbers_in_names(self):
+        self.authenticate(self.boss)
+        response = self.client.post(
+            "/api/usuarios/trabajadores/",
+            {
+                "nombres": "José 12",
+                "apellido_paterno": "Téllez",
+                "apellido_materno": "O",
+                "zona": "A",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("nombres", response.data)
+
+    @patch("usuarios.views.fetch_zone", return_value={"codigo": "JIQ-PAL", "nombre": "Las Palmas"})
+    def test_boss_edits_blocks_and_resets_password(self, fetch_zone):
+        self.authenticate(self.boss)
+        url = f"/api/usuarios/trabajadores/{self.worker.pk}/"
+        edited = self.client.patch(
+            url,
+            {"nombres": "Carlos", "apellido_paterno": "Téllez", "zona": "JIQ-PAL"},
+            format="json",
+        )
+        self.assertEqual(edited.data["zona"]["nombre"], "Las Palmas")
+        blocked = self.client.post(f"{url}estado/", {}, format="json")
+        self.assertFalse(blocked.data["activo"])
+        reset = self.client.post(f"{url}contrasena/", {}, format="json")
+        self.assertEqual(reset.data["password"], "Tellez@")
+        actions = set(ActivityLog.objects.values_list("action", flat=True))
+        self.assertTrue({"PROFILE_UPDATED", "STATUS_CHANGED", "PASSWORD_RESET"} <= actions)
+
+    def test_other_services_can_record_activity_and_boss_reads_it(self):
+        self.authenticate(self.worker)
+        created = self.client.post(
+            "/api/usuarios/actividad/",
+            {
+                "accion": "FORECAST",
+                "modulo": "Pronóstico",
+                "descripcion": "Generó el pronóstico #7.",
+                "servicio": "ms-pronosticos",
+            },
+            format="json",
+            HTTP_X_FORWARDED_FOR="10.0.0.5",
+        )
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.data["ip"], "10.0.0.5")
+        self.authenticate(self.boss)
+        listing = self.client.get(f"/api/usuarios/actividad/?usuario={self.worker.pk}")
+        self.assertEqual(listing.data[0]["servicio"], "ms-pronosticos")
+        summary = self.client.get("/api/usuarios/resumen/")
+        self.assertEqual(summary.data["trabajadores"], 1)
+        workers = self.client.get("/api/usuarios/trabajadores/?buscar=centro")
+        self.assertEqual(workers.data[0]["actividad_total"], 1)
