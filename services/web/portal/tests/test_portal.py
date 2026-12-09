@@ -560,3 +560,55 @@ class WhatsAppPortalTests(SimpleTestCase):
         self.assertContains(zone, "Mensaje enviado por WhatsApp a Carlos")
         self.assertContains(history, 'class="active" href="?ver=recibidos#historial"')
         self.assertContains(history, "<b>Para</b> José Téllez")
+
+
+@override_settings(
+    USUARIOS_URL="http://ms-usuarios:8000",
+    ZONAS_URL="http://ms-zonas:8000",
+    PRONOSTICOS_URL="http://ms-pronosticos:8000",
+    NOTIFICACIONES_URL="http://ms-notificaciones:8000",
+)
+class AccountSwitchTests(SimpleTestCase):
+    """Operador en una pestaña y jefe en otra: nunca se manda con la cuenta equivocada."""
+
+    sign_in = PortalTests.sign_in
+
+    def switch_to_boss_in_another_tab(self, services):
+        services.user = BOSS
+        self.sign_in(services, "jefe")
+
+    def test_pages_say_who_opened_them_and_session_endpoint_answers(self):
+        services = FakeServices()
+        self.sign_in(services)
+        with patch("portal.api.requests.request", side_effect=services):
+            page = self.client.get("/reporte/")
+        self.assertContains(page, f'data-session-user="{WORKER["id"]}"')
+        self.assertContains(page, "h2optima-session.js")
+        self.assertEqual(self.client.get("/cuenta/sesion/").json()["id"], WORKER["id"])
+
+    def test_worker_report_is_not_sent_if_the_boss_logged_in_in_another_tab(self):
+        services = FakeServices()
+        self.sign_in(services)
+        self.switch_to_boss_in_another_tab(services)
+        with patch("portal.api.requests.request", side_effect=services):
+            sent = self.client.post(
+                "/portal-api/reporte/",
+                {"comentario": "Todo bien"},
+                content_type="application/json",
+                HTTP_X_H2O_USUARIO=str(WORKER["id"]),
+            )
+        self.assertEqual(sent.status_code, 409)
+        self.assertTrue(sent.json()["cambio_de_cuenta"])
+        self.assertFalse(any("reporte-diario" in call[1] for call in services.calls))
+
+    def test_form_from_the_old_tab_is_rejected(self):
+        services = FakeServices()
+        self.sign_in(services)
+        self.switch_to_boss_in_another_tab(services)
+        with patch("portal.api.requests.request", side_effect=services):
+            response = self.client.post(
+                "/reporte/",
+                {"action": "send_message", "_h2o_usuario": str(WORKER["id"])},
+            )
+        self.assertContains(response, "No se envió nada", status_code=409)
+        self.assertFalse(any("mensaje-directo" in call[1] for call in services.calls))

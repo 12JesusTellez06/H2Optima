@@ -6,6 +6,7 @@ accounts_patterns = (
     [
         path("acceso/", views.access, name="access"),
         path("cerrar-sesion/", views.logout, name="logout"),
+        path("sesion/", views.session_status, name="session_status"),
         path("jefatura/", views.boss_dashboard, name="boss_dashboard"),
         path("jefatura/personal/", views.boss_workers, name="boss_workers"),
         path("jefatura/personal/nuevo/", views.boss_worker_create, name="boss_worker_create"),

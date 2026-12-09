@@ -96,9 +96,28 @@
                         </div>
                     </div>
                 </div>
+                <p class="form-footnote dual-session-note" data-dual-session hidden>
+                    ¿Jefe y trabajador al mismo tiempo? Cada dirección guarda su propia sesión:
+                    abre una cuenta aquí y la otra en <a data-dual-session-link href="#"></a>.
+                </p>
             </div>
         </section>
     </main>
+    <script>
+        (function () {
+            const note = document.querySelector("[data-dual-session]");
+            const host = window.location.hostname;
+            if (!note || (host !== "localhost" && host !== "127.0.0.1")) return;
+            const port = window.location.port ? ":" + window.location.port : "";
+            const other = (host === "localhost" ? "127.0.0.1" : "localhost") + port;
+            const link = note.querySelector("[data-dual-session-link]");
+            link.href = window.location.protocol + "//" + other + "/cuenta/acceso/";
+            link.target = "_blank";
+            link.rel = "noopener";
+            link.textContent = other;
+            note.hidden = false;
+        })();
+    </script>
     <script src="{% static 'js/h2optima-auth.js' %}" defer></script>
 </body>
 </html>

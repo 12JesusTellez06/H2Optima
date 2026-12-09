@@ -79,6 +79,25 @@ def access(request):
     )
 
 
+@require_GET
+def session_status(request):
+    """Quién está en la sesión de ESTE navegador (sin llamar a otros servicios).
+
+    Lo usa cada pestaña para darse cuenta si en otra pestaña se entró con
+    una cuenta distinta y avisar en vez de cambiar de usuario en silencio.
+    """
+    user = request.session.get("usuario") if request.session.get("token") else None
+    if not user:
+        return JsonResponse({"id": None})
+    return JsonResponse(
+        {
+            "id": user.get("id"),
+            "nombre": user.get("nombre_completo") or user.get("email"),
+            "rol": user.get("rol"),
+        }
+    )
+
+
 @require_POST
 def logout(request):
     if request.session.get("token"):

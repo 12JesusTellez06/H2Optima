@@ -94,6 +94,7 @@ $port = "8080"
 $portLine = Select-String -Path $envFile -Pattern "^H2O_PUERTO=(\d+)"
 if ($portLine) { $port = $portLine.Matches[0].Groups[1].Value }
 $url = "http://localhost:$port"
+$urlOperador = "http://127.0.0.1:$port"
 $ready = $false
 for ($i = 0; $i -lt 120; $i++) {
     try {
@@ -123,10 +124,11 @@ if (-not $SinRegistros) {
 # 6. Navegador y VS Code ----------------------------------------------------------
 if ($ready -and -not $SinNavegador) {
     Write-Step "Abriendo el navegador"
-    Start-Process "$url/"
+    # Cada direccion guarda su propia sesion: operador y jefe no se pisan.
+    Start-Process "$urlOperador/cuenta/acceso/"
     Start-Process "$url/cuenta/jefatura/whatsapp/"
     Start-Process "$url/api/ia/docs"
-    Write-Ok "Portal, panel de WhatsApp y documentacion de la IA."
+    Write-Ok "Operador: $urlOperador  |  Jefe: $url  |  Documentacion de la IA."
 }
 if (-not $SinVSCode -and (Get-Command code -ErrorAction SilentlyContinue)) {
     Write-Step "Abriendo Visual Studio Code"
@@ -140,6 +142,9 @@ if ($ready) {
 } else {
     Write-Host "  H2Optima se inicio con advertencias (revisa los registros)" -ForegroundColor Yellow
 }
+Write-Host "  Operador:   $urlOperador/  (trabajadores)"
+Write-Host "  Jefe:       $url/  (jefatura)"
+Write-Host "  Usa una direccion para cada cuenta y no se cambian entre pestanas."
 Write-Host "  API de IA:  $url/api/ia/docs"
 Write-Host "  WhatsApp:   Jefatura > WhatsApp (escanea el QR)"
 Write-Host "  pgAdmin:    localhost:5434 (usuario y clave en .env)"

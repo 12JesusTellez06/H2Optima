@@ -1,0 +1,20 @@
+{% load static %}
+<!doctype html>
+<html lang="es-MX">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cambio de cuenta | H2Optima</title>
+    <link rel="icon" href="{% static 'img/h2optima-logo.png' %}" type="image/png">
+    <link rel="stylesheet" href="{% static 'css/h2optima.css' %}">
+</head>
+<body class="methodology-page">
+    <main class="page-shell service-down">
+        <img src="{% static 'img/h2optima-logo.png' %}" alt="" width="72" height="72">
+        <p class="eyebrow">Cambio de cuenta detectado</p>
+        <h1>No se envió nada</h1>
+        <p>{{ message }}</p>
+        <a class="history-action" href="/">Continuar como {{ current.nombre_completo|default:current.email }}</a>
+    </main>
+</body>
+</html>

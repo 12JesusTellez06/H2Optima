@@ -101,6 +101,7 @@ form.addEventListener("submit", async (event) => {
             headers: {
                 "Content-Type": "application/json",
                 "X-CSRFToken": csrfToken,
+                "X-H2O-Usuario": document.body.dataset.sessionUser || "",
             },
             body: JSON.stringify(payload),
         });

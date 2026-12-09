@@ -50,12 +50,18 @@ reportComment.addEventListener("input", renderPreview);
 document.addEventListener("h2o:pronostico-generado", loadPreview);
 
 reportButton.addEventListener("click", async () => {
+    // Si en otra pestaña se entró con otra cuenta, no se manda nada.
+    if (window.H2OSession && !(await window.H2OSession.stillMine())) return;
     reportButton.disabled = true;
     setStatus("Enviando por WhatsApp…");
     try {
         const response = await fetch("/portal-api/reporte/", {
             method: "POST",
-            headers: { "Content-Type": "application/json", "X-CSRFToken": reportCsrf },
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": reportCsrf,
+                "X-H2O-Usuario": document.body.dataset.sessionUser || "",
+            },
             body: JSON.stringify({ comentario: reportComment.value.trim() }),
         });
         const data = await response.json();

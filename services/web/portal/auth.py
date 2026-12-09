@@ -9,7 +9,7 @@ from functools import wraps
 from urllib.parse import urlencode
 
 from django.http import HttpResponseForbidden, JsonResponse
-from django.shortcuts import redirect, resolve_url
+from django.shortcuts import redirect, render, resolve_url
 
 from . import api
 
@@ -38,6 +38,32 @@ def _token_is_outdated(previous, current):
     return previous.get("rol") != current.get("rol") or previous.get("zona") != current.get("zona")
 
 
+def _expected_user(request):
+    """Cuenta con la que la pestaña cargó la página (la manda el navegador)."""
+    expected = request.headers.get("X-H2O-Usuario", "")
+    if not expected and request.method == "POST":
+        expected = request.POST.get("_h2o_usuario", "")
+    return expected.strip()
+
+
+def _account_changed(request, user, json_response):
+    """La pestaña era de otra cuenta: no se hace nada con la sesión actual."""
+    current = user.get("nombre_completo") or user.get("email") or "otra cuenta"
+    message = (
+        f"En otra pestaña se entró como {current}. No se envió nada para no usar "
+        "la cuenta equivocada. Vuelve a cargar la página o abre la otra cuenta en "
+        "otra dirección (localhost / 127.0.0.1)."
+    )
+    if json_response or request.headers.get("X-H2O-Usuario"):
+        return JsonResponse({"detalle": message, "cambio_de_cuenta": True}, status=409)
+    return render(
+        request,
+        "errors/session_changed.html",
+        {"message": message, "current": user},
+        status=409,
+    )
+
+
 def login_required(view=None, *, boss=False, json_response=False):
     def decorator(view_func):
         @wraps(view_func)
@@ -56,6 +82,9 @@ def login_required(view=None, *, boss=False, json_response=False):
                 user = request.session.get("usuario")
             request.session["usuario"] = user
             request.h2o_user = user
+            expected = _expected_user(request)
+            if expected and expected != str(user.get("id")):
+                return _account_changed(request, user, json_response)
             if boss and user.get("rol") != "jefe":
                 if json_response:
                     return JsonResponse({"detalle": "Función exclusiva del jefe."}, status=403)

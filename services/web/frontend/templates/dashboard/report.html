@@ -13,8 +13,9 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/h2optima.css' %}">
     <link rel="stylesheet" href="{% static 'css/whatsapp.css' %}">
+    <link rel="stylesheet" href="{% static 'css/session-guard.css' %}">
 </head>
-<body class="methodology-page">
+<body class="methodology-page" {% include "partials/session_attrs.html" %}>
     <header class="topbar">
         <a class="brand" href="{% url 'dashboard:forecast' %}" aria-label="Ir a H2Optima">
             <img src="{% static 'img/h2optima-logo.png' %}" alt="" width="52" height="52">
@@ -158,5 +159,6 @@
 
     <footer><div class="page-shell footer-inner"><div><strong>H2Optima</strong><span>Planeación hídrica responsable para Jiquilpan</span></div><p>Modelo de apoyo a decisiones; toda acción operativa requiere validación humana.</p></div></footer>
     {% if not boss_mode %}<script src="{% static 'js/h2optima-report.js' %}" defer></script>{% endif %}
+    <script src="{% static 'js/h2optima-session.js' %}" defer></script>
 </body>
 </html>
