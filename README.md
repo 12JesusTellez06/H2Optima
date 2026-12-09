@@ -36,6 +36,30 @@ dependencias, su propio contenedor y —cuando guarda datos— su propia base de
 Los datos de demostración son sintéticos y están identificados como tales. El
 proyecto **no controla válvulas ni sustituye decisiones del organismo operador**.
 
+## Descarga e inicio rápido
+
+> Solo necesitas **Windows 10/11** con **[Docker Desktop](https://www.docker.com/products/docker-desktop/)** abierto. No hace falta instalar Python ni PostgreSQL.
+
+1. Descarga el proyecto:
+   - **Sin Git:** botón verde **Code → Download ZIP** y descomprímelo, o
+   - **Con Git:** `git clone https://github.com/12JesusTellez06/H2Optima.git`
+2. Abre la carpeta y haz **doble clic en `INICIAR_H2OPTIMA.cmd`**.
+   La primera vez construye todo (varios minutos) y crea `.env` con claves aleatorias.
+3. Se abre el navegador en <http://127.0.0.1:8080> (operador) y <http://localhost:8080> (jefatura).
+4. Crea el primer jefe con `scripts\crear_jefe.ps1` (ver [Primer jefe](#primer-jefe)) y, desde
+   Jefatura → **Nueva cuenta**, a los trabajadores.
+
+Para apagarlo: doble clic en **`DETENER_H2OPTIMA.cmd`** (los datos se conservan).
+
+## Funciones principales
+
+| Para el trabajador (operador) | Para el jefe (jefatura) |
+| --- | --- |
+| Pronóstico de demanda diaria de su colonia con XGBoost, intervalo de 95 % y presión de demanda. | Alta, edición, bloqueo y contraseñas de trabajadores, con región asignada. |
+| **Tiempo con la llave abierta** para entregar el volumen pronosticado, con animación y hora de cierre. | Pestaña **Reporte**: quién ya reportó hoy, mensaje directo y «zona del día» a cada trabajador. |
+| Pestaña **Reporte**: vista previa estilo WhatsApp y envío de su reporte de hoy al jefe. | Panel **WhatsApp**: vincular el celular con QR, progreso de reportes e historial tipo chat. |
+| Historial de sus mensajes con jefatura, agrupado por día. | Pronósticos del día, bitácora de actividad y detalle por trabajador. |
+
 ## Arquitectura
 
 ```mermaid
@@ -84,15 +108,36 @@ flowchart LR
 3. `ms-pronosticos` comprueba que la zona sea la región del trabajador.
 4. Pide a `ms-zonas` las 11 variables (clima, tanque, suministro, incidencias, consumos previos).
 5. Envía esas variables a `ms-ia`, que devuelve la demanda, el intervalo y la presión.
-6. Guarda el resultado con folio en `h2o_pronosticos` y registra la acción en la bitácora de `ms-usuarios`.
+6. Calcula el **tiempo con la llave abierta** (ver abajo) y lo guarda junto con el resultado.
+7. Guarda el folio en `h2o_pronosticos` y registra la acción en la bitácora de `ms-usuarios`.
+
+### Tiempo con la llave abierta
+
+Debajo de cada pronóstico aparece cuánto tiempo hay que dejar abierta la llave para
+entregar la demanda estimada, con una animación de la válvula y el llenado del tanque.
+
+```text
+caudal de la colonia (m³/h) = consumo de los últimos 7 días ÷ horas de suministro de esos 7 días
+tiempo con la llave abierta  = demanda pronosticada (m³) ÷ caudal de la colonia
+```
+
+- `ms-zonas` calcula el caudal real de cada colonia con su propia telemetría.
+- `ms-pronosticos` devuelve `valvula`: horas y minutos, caudal en m³/h y L/s, rango con el
+  intervalo de 95 %, comparación con el horario habitual y aviso si pasa de 24 h.
+- El operador escribe la hora de apertura y el portal le dice a qué hora cerrar (incluso al día siguiente).
+- En captura manual el caudal se aproxima con el promedio de 7 días ÷ horas de suministro capturadas.
+
+![Tiempo con la llave abierta](docs/capturas/tiempo-llave-abierta.png)
 
 ### Mensajes de WhatsApp
 
 | Mensaje | Dónde | Qué hace |
 | --- | --- | --- |
-| **Reporte de hoy** | Página *Pronóstico* del trabajador, sección «Reporte de hoy» | Muestra la vista previa (nombre, región, fecha, folios del día con demanda y presión, total y comentario) y la envía al WhatsApp de su jefe. |
-| **Zona del día** | Jefatura → Personal → *Ver y editar* de cada trabajador | El jefe elige la zona, el día e indicaciones; se envía al WhatsApp del trabajador y, si se marca, se asigna como su región. |
-| **Panel WhatsApp** | Jefatura → *WhatsApp* | Vincula el celular con QR, guarda el número del jefe, muestra quién ya envió su reporte y el historial de mensajes. |
+| **Reporte de hoy** | Pestaña **Reporte** del trabajador | Vista previa dentro de un celular con formato de WhatsApp (nombre, región, fecha, folios del día, total y comentario con botones rápidos) y envío al WhatsApp de su jefe. |
+| **Reporte del equipo** | Pestaña **Reporte** del jefe (sin salir del panel de operador) | Tarjeta por trabajador: si ya reportó hoy, su último mensaje, **Mandar mensaje** y **Avisar zona del día**. |
+| **Zona del día** | Pestaña Reporte del jefe o Jefatura → Personal → *Ver y editar* | El jefe elige la zona, el día e indicaciones; se envía al trabajador y, si se marca, se asigna como su región. |
+| **Mensaje directo** | Pestaña Reporte del jefe o ficha del trabajador | Texto libre al WhatsApp registrado del trabajador. |
+| **Panel WhatsApp** | Jefatura → *WhatsApp* | Vincula el celular con QR, guarda el número del jefe (+52), muestra el progreso de reportes y el historial tipo chat con filtros. |
 
 ### Seguridad entre servicios
 
@@ -103,6 +148,11 @@ flowchart LR
 - Bloquear una cuenta es inmediato: el portal consulta `ms-usuarios` en cada página.
 - El token nunca llega al JavaScript del navegador: vive en una cookie firmada `HttpOnly`.
 - Las contraseñas se guardan con el hash de Django y nunca aparecen en la bitácora.
+- **Una sesión por dirección del navegador.** Si en otra pestaña se entra con otra cuenta, la
+  pestaña anterior se detiene y avisa; el servidor rechaza (409) lo que intente enviar con la
+  cuenta equivocada. Para tener **operador y jefe abiertos a la vez** se usan dos direcciones:
+  `127.0.0.1:8080` y `localhost:8080`.
+- CSS y JS llevan `?v=<huella del contenido>`, así el navegador siempre carga la versión nueva.
 
 ## Estructura del repositorio
 
@@ -112,6 +162,8 @@ H2Optima/
 ├── .env.example              # Variables de configuración (copiar a .env)
 ├── INICIAR_H2OPTIMA.cmd      # Doble clic: construye, inicia y abre el navegador
 ├── DETENER_H2OPTIMA.cmd      # Doble clic: detiene todo (los datos se conservan)
+├── USUARIOS_DE_PRUEBA.cmd    # Doble clic: muestra las cuentas y restablece la del jefe
+├── SUBIR_A_GITHUB.cmd        # Doble clic: sube la rama actual a GitHub
 ├── gateway/nginx.conf        # Reglas del API Gateway
 ├── services/
 │   ├── ms-usuarios/          # Django REST · usuarios, JWT y bitácora
@@ -122,6 +174,7 @@ H2Optima/
 │   └── web/                  # Django · portal
 │       └── frontend/         # Plantillas HTML, CSS, JavaScript e imágenes
 ├── database/                 # Creación de las bases por servicio y documentación
+├── docs/capturas/            # Imágenes usadas en este README
 ├── ml/                       # Modelo entrenado (artifacts/) y su reconstrucción
 ├── data/                     # Dataset sintético de entrenamiento
 └── scripts/                  # Inicio en Windows, alta de jefe y migración de datos
@@ -200,7 +253,8 @@ nuevas bases. Hazlo **antes** de crear un jefe nuevo.
 
 | Dirección | Contenido |
 | --- | --- |
-| <http://localhost:8080/> | Portal (acceso de trabajador y jefe) |
+| <http://127.0.0.1:8080/> | Portal del **operador** (trabajador) |
+| <http://localhost:8080/> | Portal de **jefatura** (misma app, sesión aparte) |
 | <http://localhost:8080/api/ia/docs> | Documentación interactiva de ms-ia (FastAPI/Swagger) |
 | <http://localhost:8080/gateway/health> | Estado del gateway |
 | <http://localhost:3001/dashboard> | Panel propio de WAHA (usuario `admin`, contraseña `WAHA_DASHBOARD_PASSWORD` de `.env`) |
@@ -232,7 +286,7 @@ Todas las rutas (excepto `health` y `login`) requieren `Authorization: Bearer <t
 | Método | Ruta | Descripción |
 | --- | --- | --- |
 | `GET` | `zonas/` · `zonas/<clave>/` | Catálogo de colonias |
-| `GET` | `zonas/<clave>/variables/?fecha=` | Las 11 variables automáticas para el modelo |
+| `GET` | `zonas/<clave>/variables/?fecha=` | Las 11 variables automáticas para el modelo y el caudal de la colonia (`procedencia.operacion`) |
 | `GET` | `calendario/` | Fechas mínima y máxima pronosticables |
 | `GET` | `historial/` | Consumo y nivel medio por día |
 
@@ -240,7 +294,7 @@ Todas las rutas (excepto `health` y `login`) requieren `Authorization: Bearer <t
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| `POST` | `demanda/` | Genera y guarda un pronóstico (`modo`: automático o manual) |
+| `POST` | `demanda/` | Genera y guarda un pronóstico (`modo`: automático o manual) e incluye `valvula` (tiempo con la llave abierta) |
 | `GET` | `modelo/` | Estado del modelo (consulta a ms-ia) |
 | `GET` | `registros/?alcance=hoy` · `?usuario=<id>` | Pronósticos para jefatura |
 | `GET` | `registros/mios/?alcance=hoy` | Pronósticos del propio usuario (para su reporte) |
@@ -262,6 +316,7 @@ Todas las rutas (excepto `health` y `login`) requieren `Authorization: Bearer <t
 | `GET` | `reporte-diario/vista-previa/` | Texto del reporte de hoy sin enviarlo |
 | `POST` | `reporte-diario/` | Envía el reporte de hoy al WhatsApp del jefe |
 | `POST` | `zona-del-dia/` | `{trabajador, zona, fecha, nota}` → avisa al trabajador · jefe |
+| `POST` | `mensaje-directo/` | `{trabajador, texto}` → mensaje libre al WhatsApp del trabajador · jefe |
 | `GET` | `mensajes/` · `resumen/` | Historial y reportes recibidos hoy |
 | `GET/POST` | `whatsapp/estado/` · `iniciar/` · `qr/` · `cerrar/` | Sesión de WAHA y QR · jefe |
 
@@ -293,11 +348,11 @@ python manage.py test --settings=config.settings_test
 
 | Servicio | Pruebas |
 | --- | ---: |
-| ms-usuarios | 17 |
+| ms-usuarios | 19 |
 | ms-zonas | 9 |
-| ms-pronosticos | 9 |
-| ms-notificaciones | 12 |
-| web | 18 |
+| ms-pronosticos | 11 |
+| ms-notificaciones | 14 |
+| web | 24 |
 | ms-ia | 12 |
 
 GitHub Actions ejecuta las pruebas de los seis servicios, `ruff` y la
@@ -318,12 +373,15 @@ subtareas con responsable, prioridad, dificultad y fecha.
 4. Commit claro, por ejemplo: `feat(ms-zonas): agrega filtro por colonia`.
 5. Abrir un pull request para revisión.
 
+Para subir tu rama sin escribir comandos: doble clic en **`SUBIR_A_GITHUB.cmd`**.
 Las reglas completas están en [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Siguientes pasos
 
 - Mejorar el modelo de machine learning y versionarlo en `ms-ia`.
 - Avisos automáticos por WhatsApp ante presión alta o fugas.
+- Incluir el tiempo con la llave abierta en el reporte de WhatsApp del trabajador.
+- Registrar el caudal medido de cada colonia para no depender solo del historial.
 - Optimizador del plan de tandeo con restricciones hidráulicas.
 - Cambio obligatorio de contraseña en el primer acceso.
 
