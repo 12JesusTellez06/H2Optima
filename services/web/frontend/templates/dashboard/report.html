@@ -1,4 +1,4 @@
-{% load static %}
+{% load static h2o_extras %}
 <!doctype html>
 <html lang="es-MX">
 <head>
@@ -13,9 +13,10 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/h2optima.css' %}">
     <link rel="stylesheet" href="{% static 'css/whatsapp.css' %}">
+    <link rel="stylesheet" href="{% static 'css/report.css' %}">
     <link rel="stylesheet" href="{% static 'css/session-guard.css' %}">
 </head>
-<body class="methodology-page" {% include "partials/session_attrs.html" %}>
+<body class="methodology-page report-tab" {% include "partials/session_attrs.html" %}>
     <header class="topbar">
         <a class="brand" href="{% url 'dashboard:forecast' %}" aria-label="Ir a H2Optima">
             <img src="{% static 'img/h2optima-logo.png' %}" alt="" width="52" height="52">
@@ -32,83 +33,123 @@
 
     <main>
         {% if boss_mode %}
-        <section class="method-masthead report-masthead">
-            <div class="page-shell">
-                <p class="eyebrow eyebrow-light">Reporte · Panel de operador</p>
-                <h1>Reportes y mensajes de tu equipo.</h1>
-                <p>{% now "l j \d\e F \d\e Y" %}</p>
-                <div class="rp-stats">
-                    <article><span>Reportes de hoy</span><strong>{{ reported_count }}<small>/{{ team|length }}</small></strong></article>
-                    <article><span>WhatsApp</span><strong class="{% if status.estado == 'WORKING' %}rp-ok{% else %}rp-warn{% endif %}">{% if status.estado == "WORKING" %}Conectado{% elif status.estado == "SIMULADO" %}Simulado{% else %}Sin vincular{% endif %}</strong>{% if status.numero %}<small>+{{ status.numero }}</small>{% endif %}</article>
-                    <article><span>Mensajes</span><strong>{{ counts.todos }}</strong><small>{{ counts.recibidos }} recibidos · {{ counts.enviados }} enviados</small></article>
+        <section class="rx-hero">
+            <img class="rx-hero__photo" src="{% static 'img/jiquilpan-panoramica.jpg' %}" alt="" aria-hidden="true">
+            <div class="page-shell rx-hero__grid">
+                <div class="rx-hero__copy">
+                    <p class="eyebrow eyebrow-light">Reporte · {% now "l j \d\e F" %}</p>
+                    <h1>Reportes y mensajes de tu equipo.</h1>
+                    <p>Revisa quién ya mandó su reporte de hoy y escríbele a cada trabajador por WhatsApp sin salir de esta pestaña.</p>
+                    <div class="rx-progress" role="img" aria-label="{{ reported_count }} de {{ team|length }} reportes">
+                        <div class="rx-progress__label"><strong>{{ reported_count }} de {{ team|length }}</strong> reportaron hoy{% if pending_count %} · <span>{{ pending_count }} pendiente{{ pending_count|pluralize }}</span>{% endif %}</div>
+                        <div class="rx-progress__bar"><i style="width: {{ progress }}%"></i></div>
+                    </div>
                 </div>
+                <aside class="rx-glass">
+                    <p class="rx-glass__title">Resumen de hoy</p>
+                    <div class="rx-glass__stats">
+                        <div><span>Reportes</span><strong>{{ reported_count }}<small>/{{ team|length }}</small></strong></div>
+                        <div><span>Mensajes</span><strong>{{ counts.todos }}</strong></div>
+                        <div><span>Recibidos</span><strong>{{ counts.recibidos }}</strong></div>
+                        <div><span>Enviados</span><strong>{{ counts.enviados }}</strong></div>
+                    </div>
+                    <div class="rx-wa {% if status.estado == 'WORKING' %}is-on{% elif status.estado == 'SIMULADO' %}is-sim{% else %}is-off{% endif %}">
+                        <span class="rx-wa__dot"></span>
+                        <div><strong>{% if status.estado == "WORKING" %}WhatsApp conectado{% elif status.estado == "SIMULADO" %}WhatsApp en modo simulado{% else %}WhatsApp sin vincular{% endif %}</strong><small>{% if status.numero %}+{{ status.numero }}{% else %}Celular de jefatura{% endif %}</small></div>
+                    </div>
+                </aside>
             </div>
         </section>
 
-        <section class="page-shell report-page rp-wrap">
-            {% if notice and not notice.worker_id %}<div class="wa-notice {% if notice.ok %}ok{% else %}error{% endif %}" role="status">{{ notice.text }}</div>{% endif %}
+        <section class="page-shell rx-section">
+            {% if notice and not notice.worker_id %}<div class="rx-toast {% if notice.ok %}ok{% else %}error{% endif %}" role="status">{{ notice.text }}</div>{% endif %}
 
             {% if status.estado != "WORKING" and status.estado != "SIMULADO" %}
-            <article class="panel rp-connect">
-                <div><p class="eyebrow">WhatsApp</p><h2>Vincula el celular para enviar y recibir</h2>
-                    <p>{% if status.estado == "SCAN_QR_CODE" %}Abre WhatsApp → ⋮ → Dispositivos vinculados → Vincular un dispositivo y escanea el código.{% elif status.estado == "WAHA_APAGADO" or status.estado == "SERVICIO_APAGADO" %}El contenedor de WhatsApp no responde: revisa en Docker Desktop que <b>waha</b> y <b>ms-notificaciones</b> estén encendidos.{% else %}Genera el código QR y escanéalo con el celular de jefatura.{% endif %}</p>
-                    {% if status.estado != "SCAN_QR_CODE" %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="start_session"><button class="primary-button whatsapp-button" type="submit"><span>Mostrar código QR</span><b>✆</b></button></form>{% endif %}
+            <article class="rx-connect">
+                <div class="rx-connect__copy">
+                    <span class="rx-pill warn">Falta un paso</span>
+                    <h2>Vincula el celular de jefatura</h2>
+                    {% if status.estado == "WAHA_APAGADO" or status.estado == "SERVICIO_APAGADO" %}
+                    <p>El contenedor de WhatsApp no responde. Revisa en Docker Desktop que <b>waha</b> y <b>ms-notificaciones</b> estén encendidos.</p>
+                    {% else %}
+                    <ol class="rx-connect__steps">
+                        <li><b>1</b><span>Abre WhatsApp en el celular de jefatura.</span></li>
+                        <li><b>2</b><span>Toca <em>⋮ → Dispositivos vinculados → Vincular un dispositivo</em>.</span></li>
+                        <li><b>3</b><span>Escanea el código QR que aparece aquí.</span></li>
+                    </ol>
+                    {% endif %}
+                    {% if status.estado != "SCAN_QR_CODE" %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="start_session"><button class="rx-send" type="submit"><span>Mostrar código QR</span><b>✆</b></button></form>{% endif %}
                 </div>
-                {% if status.estado == "SCAN_QR_CODE" %}<img id="rp-qr" src="{% url 'dashboard:report_qr' %}" alt="Código QR de WhatsApp" width="220" height="220">{% endif %}
+                <div class="rx-connect__qr">
+                    {% if status.estado == "SCAN_QR_CODE" %}<img id="rp-qr" src="{% url 'dashboard:report_qr' %}" alt="Código QR de WhatsApp" width="220" height="220"><small>El código se renueva solo</small>{% else %}<div class="rx-qr-placeholder" aria-hidden="true"><span></span><span></span><span></span><span></span></div><small>El código aparecerá aquí</small>{% endif %}
+                </div>
             </article>
             {% endif %}
 
-            <div class="section-intro rp-intro"><div><p class="eyebrow">Equipo</p><h2>¿Quién ya reportó hoy?</h2></div><p>Escríbele a cada trabajador o avísale qué zona le toca, sin salir de esta pestaña. El mensaje llega a su WhatsApp registrado.</p></div>
+            <div class="rx-head">
+                <div><p class="eyebrow">Equipo</p><h2>¿Quién ya reportó hoy?</h2></div>
+                <p>El mensaje llega al WhatsApp registrado de cada trabajador. Abre <b>Mandar mensaje</b> o <b>Avisar zona del día</b> en su tarjeta.</p>
+            </div>
 
-            <div class="rp-team">
+            <div class="rx-team">
                 {% for worker in team %}
-                <article class="rp-card {% if worker.reporte_hoy %}is-done{% endif %}" id="trabajador-{{ worker.id }}">
+                <article class="rx-worker {% if worker.reporte_hoy %}is-done{% else %}is-pending{% endif %}" id="trabajador-{{ worker.id }}">
                     <header>
-                        <span class="rp-avatar">{{ worker.nombres|slice:":1" }}{{ worker.apellidos|slice:":1" }}</span>
-                        <div><strong>{{ worker.nombre_completo }}</strong><small>📍 {{ worker.zona.nombre|default:"Sin región" }} · {% if worker.whatsapp %}✆ +{{ worker.whatsapp }}{% else %}<em>sin WhatsApp</em>{% endif %}</small></div>
-                        {% if worker.reporte_hoy %}<span class="wa-chip ok">Reportó {{ worker.reporte_hoy.creado|time:"H:i" }}</span>{% else %}<span class="wa-chip wait">Pendiente</span>{% endif %}
+                        <span class="rx-avatar rx-avatar--lg">{{ worker.nombre_completo|initials }}</span>
+                        <div class="rx-worker__who">
+                            <strong>{{ worker.nombre_completo }}</strong>
+                            <small>📍 {{ worker.zona.nombre|default:"Sin región" }}</small>
+                            <small>{% if worker.whatsapp %}✆ +{{ worker.whatsapp }}{% else %}<em>Sin WhatsApp registrado</em>{% endif %}</small>
+                        </div>
+                        {% if worker.reporte_hoy %}<span class="rx-pill ok">✓ Reportó {{ worker.reporte_hoy.creado|time:"H:i" }}</span>{% else %}<span class="rx-pill warn">Pendiente</span>{% endif %}
                     </header>
-                    {% if worker.ultimo_mensaje %}<p class="rp-last">Último mensaje: <b>{% if worker.ultimo_mensaje.tipo == "reporte_diario" %}Reporte de hoy{% elif worker.ultimo_mensaje.tipo == "zona_del_dia" %}Zona del día{% else %}Mensaje{% endif %}</b> · {% if worker.ultimo_mensaje.remitente.id == worker.id %}de {{ worker.nombres }}{% else %}para {{ worker.nombres }}{% endif %} · {{ worker.ultimo_mensaje.creado|date:"d M H:i" }}</p>{% else %}<p class="rp-last">Sin mensajes todavía.</p>{% endif %}
-                    {% if notice and notice.worker_id == worker.id %}<div class="wa-notice {% if notice.ok %}ok{% else %}error{% endif %}" role="status">{{ notice.text }}</div>{% endif %}
+                    <div class="rx-worker__last">
+                        {% if worker.ultimo_mensaje %}
+                        <span>Último mensaje · {{ worker.ultimo_mensaje.creado|date:"d M · H:i" }}</span>
+                        <p>{% if worker.ultimo_mensaje.remitente.id == worker.id %}{{ worker.nombres|default:"Trabajador" }}:{% else %}Tú:{% endif %} {{ worker.ultimo_mensaje.texto|whatsapp_plain|truncatechars:110 }}</p>
+                        {% else %}<span>Sin mensajes todavía</span><p>Mándale un mensaje o su zona del día.</p>{% endif %}
+                    </div>
+                    {% if notice and notice.worker_id == worker.id %}<div class="rx-toast {% if notice.ok %}ok{% else %}error{% endif %}" role="status">{{ notice.text }}</div>{% endif %}
 
-                    <details class="rp-action" {% if notice and notice.worker_id == worker.id and not notice.ok %}open{% endif %}>
-                        <summary>✉ Mandar mensaje</summary>
+                    <details class="rx-drawer" {% if notice and notice.worker_id == worker.id and not notice.ok %}open{% endif %}>
+                        <summary><span>✉</span> Mandar mensaje</summary>
                         <form method="post" action="{% url 'dashboard:report' %}#trabajador-{{ worker.id }}">{% csrf_token %}
                             <input type="hidden" name="action" value="send_message"><input type="hidden" name="trabajador" value="{{ worker.id }}">
                             <label>Para (WhatsApp)<input name="whatsapp" value="{{ worker.whatsapp }}" placeholder="353 123 4567" inputmode="tel" required></label>
                             <label>Mensaje<textarea name="text" rows="3" maxlength="1000" placeholder="Escribe el mensaje para {{ worker.nombres|default:'el trabajador' }}…" required></textarea></label>
-                            <button class="primary-button whatsapp-button" type="submit"><span>Enviar a {{ worker.nombres|default:"trabajador" }}</span><b>✆</b></button>
+                            <button class="rx-send" type="submit"><span>Enviar a {{ worker.nombres|default:"trabajador" }}</span><b>✆</b></button>
                         </form>
                     </details>
-                    <details class="rp-action">
-                        <summary>📍 Avisar zona del día</summary>
+                    <details class="rx-drawer">
+                        <summary><span>📍</span> Avisar zona del día</summary>
                         <form method="post" action="{% url 'dashboard:report' %}#trabajador-{{ worker.id }}">{% csrf_token %}
                             <input type="hidden" name="action" value="send_zone"><input type="hidden" name="trabajador" value="{{ worker.id }}">
-                            <div class="rp-row">
+                            <div class="rx-row">
                                 <label>Zona<select name="zone">{% for zone in zones %}<option value="{{ zone.codigo }}" {% if zone.codigo == worker.zona.codigo %}selected{% endif %}>{{ zone.nombre }}</option>{% endfor %}</select></label>
                                 <label>Día<input type="date" name="day" value="{{ today|date:'Y-m-d' }}" required></label>
                             </div>
-                            <label>Indicaciones (opcional)<textarea name="note" rows="2" maxlength="500"></textarea></label>
-                            <label class="rp-check"><input type="checkbox" name="update_region" checked> Asignar también como su región</label>
-                            <button class="primary-button whatsapp-button" type="submit"><span>Enviar zona</span><b>📍</b></button>
+                            <label>Indicaciones (opcional)<textarea name="note" rows="2" maxlength="500" placeholder="Ej. Revisar la válvula de la calle Morelos."></textarea></label>
+                            <label class="rx-check"><input type="checkbox" name="update_region" checked> Asignar también como su región</label>
+                            <button class="rx-send" type="submit"><span>Enviar zona</span><b>📍</b></button>
                         </form>
                     </details>
                 </article>
                 {% empty %}
-                <div class="panel empty-activity">No hay trabajadores registrados.</div>
+                <div class="rx-empty"><span aria-hidden="true">👷</span><strong>No hay trabajadores registrados.</strong><p>Da de alta cuentas desde el panel de jefe.</p></div>
                 {% endfor %}
             </div>
         </section>
 
-        <section class="page-shell report-history" id="historial">
-            <div class="section-intro"><div><p class="eyebrow">Historial</p><h2>Mensajes de WhatsApp</h2></div>
-                <nav class="rp-tabs" aria-label="Filtrar mensajes">
-                    <a class="{% if view == 'todos' %}active{% endif %}" href="?ver=todos#historial">Todos <b>{{ counts.todos }}</b></a>
+        <section class="page-shell rx-section rx-history" id="historial">
+            <div class="rx-head">
+                <div><p class="eyebrow">Historial</p><h2>Conversación con tu equipo</h2></div>
+                <nav class="rx-tabs" aria-label="Filtrar mensajes">
+                    <a class="{% if view != 'recibidos' and view != 'enviados' %}active{% endif %}" href="?ver=todos#historial">Todos <b>{{ counts.todos }}</b></a>
                     <a class="{% if view == 'recibidos' %}active{% endif %}" href="?ver=recibidos#historial">Reportes recibidos <b>{{ counts.recibidos }}</b></a>
                     <a class="{% if view == 'enviados' %}active{% endif %}" href="?ver=enviados#historial">Enviados por mí <b>{{ counts.enviados }}</b></a>
                 </nav>
             </div>
-            <div class="panel">{% include "accounts/partials/message_list.html" with messages=all_messages %}</div>
+            <div class="rx-chat-panel">{% include "dashboard/partials/chat_timeline.html" %}</div>
         </section>
         {% if status.estado == "SCAN_QR_CODE" or status.estado == "STARTING" %}
         <script>
@@ -118,41 +159,108 @@
         </script>
         {% endif %}
         {% else %}
-        <section class="method-masthead report-masthead">
-            <div class="page-shell">
-                <p class="eyebrow eyebrow-light">Mandar reporte</p>
-                <h1>Tu reporte de hoy, directo al WhatsApp de tu jefe.</h1>
-                <p>{{ current_user.nombre_completo }} · Región {{ current_user.zona.nombre|default:"sin asignar" }} · {% now "l j \d\e F \d\e Y" %}</p>
+        <section class="rx-hero">
+            <img class="rx-hero__photo" src="{% static 'img/jiquilpan-panoramica.jpg' %}" alt="" aria-hidden="true">
+            <div class="page-shell rx-hero__grid">
+                <div class="rx-hero__copy">
+                    <p class="eyebrow eyebrow-light">Reporte · {% now "l j \d\e F" %}</p>
+                    <h1>Hola, {{ current_user.nombres|default:current_user.nombre_completo }}.</h1>
+                    <p>Cuando termines tu recorrido, manda tu reporte a jefatura por WhatsApp. H2Optima lo redacta con tu nombre, tu región y tus folios de hoy.</p>
+                    <ol class="rx-steps" id="rx-steps">
+                        <li class="is-done" data-step="pronosticos"><b>1</b><span>Pronósticos<small id="rx-step-count">Revisando…</small></span></li>
+                        <li class="{% if report_today %}is-done{% else %}is-current{% endif %}"><b>2</b><span>Revisar<small>Vista previa</small></span></li>
+                        <li class="{% if report_today %}is-done{% endif %}" id="rx-step-send"><b>3</b><span>Enviar<small>{% if report_today %}Listo {{ report_today.creado|time:"H:i" }}{% else %}Por WhatsApp{% endif %}</small></span></li>
+                    </ol>
+                </div>
+                <aside class="rx-glass">
+                    <p class="rx-glass__title">Reporte de hoy</p>
+                    <div class="rx-state-big {% if report_today %}is-done{% else %}is-pending{% endif %}" id="rx-state">
+                        <span class="rx-state-big__icon">{% if report_today %}✓{% else %}⏳{% endif %}</span>
+                        <div><strong>{% if report_today %}Enviado a las {{ report_today.creado|time:"H:i" }}{% else %}Pendiente{% endif %}</strong><small>{% if report_today %}Tu jefe ya lo tiene en WhatsApp.{% else %}Aún no lo mandas hoy.{% endif %}</small></div>
+                    </div>
+                    <dl class="rx-glass__list">
+                        <div><dt>Pronósticos hoy</dt><dd id="report-count">—</dd></div>
+                        <div><dt>Tu región</dt><dd>{{ current_user.zona.nombre|default:"Sin asignar" }}</dd></div>
+                        <div><dt>Jefe</dt><dd id="report-boss">Buscando…</dd></div>
+                    </dl>
+                    {% if zone_notice %}
+                    <div class="rx-zone-callout">
+                        <span>📍</span>
+                        <div><small>Zona indicada por jefatura · {{ zone_notice.creado|date:"d M" }}</small><strong>{{ zone_notice.zona.nombre|default:"Ver mensaje" }}</strong></div>
+                    </div>
+                    {% endif %}
+                </aside>
             </div>
         </section>
 
-        <section id="reporte" class="page-shell report-section report-page">
-            <div class="section-intro">
-                <div><p class="eyebrow">Reporte de hoy</p><h2>Al terminar, avisa a tu jefe por WhatsApp.</h2></div>
-                <p>H2Optima redacta el reporte con tu nombre, tu región y los folios que generaste hoy. Revísalo, agrega un comentario si hace falta y envíalo.</p>
-            </div>
-            <div class="report-grid">
-                <article class="panel report-panel">
-                    <div class="panel-heading"><div><span class="panel-kicker">Reporte del día</span><h3>Enviar a jefatura</h3></div><span id="report-chip" class="auto-badge">✆ WhatsApp</span></div>
-                    <div class="report-meta">
-                        <div><span>Para</span><strong id="report-boss">Buscando a tu jefe…</strong></div>
-                        <div><span>Pronósticos de hoy</span><strong id="report-count">—</strong></div>
+        <section id="reporte" class="page-shell rx-section">
+            <div class="rx-compose-grid">
+                <article class="rx-compose">
+                    <header class="rx-compose__to">
+                        <span class="rx-avatar rx-avatar--lg" id="report-boss-avatar">JF</span>
+                        <div><small>Para</small><strong id="report-boss-name">Jefatura</strong><span id="report-boss-phone">WhatsApp de jefatura</span></div>
+                        <span class="rx-pill wa" id="report-chip">✆ WhatsApp</span>
+                    </header>
+
+                    {% if report_today %}
+                    <div class="rx-done-banner"><span>✓</span><p><strong>Ya mandaste tu reporte de hoy a las {{ report_today.creado|time:"H:i" }}.</strong> Si hubo cambios puedes enviar otro; tu jefe recibirá el más reciente.</p></div>
+                    {% endif %}
+
+                    <div class="rx-field">
+                        <div class="rx-field__label"><label for="report-comment">Comentario para tu jefe</label><span id="report-counter">0/500</span></div>
+                        <div class="rx-chips" aria-label="Comentarios rápidos">
+                            <button type="button" data-chip="Sin novedades en el recorrido.">👍 Sin novedades</button>
+                            <button type="button" data-chip="Se detectó una fuga en ">💧 Fuga detectada</button>
+                            <button type="button" data-chip="Baja presión en ">📉 Baja presión</button>
+                            <button type="button" data-chip="Tanque al ">🛢 Nivel de tanque</button>
+                            <button type="button" data-chip="Vecinos reportan falta de agua en ">🏠 Queja vecinal</button>
+                        </div>
+                        <textarea id="report-comment" maxlength="500" rows="4" placeholder="Opcional. Ej. Se observó una fuga en la calle Hidalgo."></textarea>
                     </div>
-                    <label for="report-comment">Comentario (opcional)</label>
-                    <textarea id="report-comment" maxlength="500" placeholder="Ej. Se observó una fuga en la calle Hidalgo."></textarea>
-                    <button id="report-button" class="primary-button whatsapp-button" type="button"><span>Enviar reporte de hoy</span><b>✆</b></button>
+
+                    <ul class="rx-checklist">
+                        <li class="is-ok">Tu nombre y región van incluidos</li>
+                        <li class="is-ok">Fecha de hoy</li>
+                        <li id="rx-check-folios">Folios de pronóstico de hoy</li>
+                    </ul>
+
+                    <button id="report-button" class="rx-send rx-send--xl" type="button"><span>Enviar reporte de hoy</span><b>✆</b></button>
                     <p id="report-status" class="report-status" role="status"></p>
                 </article>
-                <article class="panel">
-                    <div class="panel-heading"><div><span class="panel-kicker">Vista previa</span><h3>Así le llegará el mensaje</h3></div></div>
-                    <div class="wa-chat"><p id="report-preview" class="wa-bubble">Cargando vista previa…</p></div>
-                </article>
+
+                <figure class="rx-phone" aria-label="Vista previa del mensaje">
+                    <div class="rx-phone__frame">
+                        <div class="rx-phone__notch"></div>
+                        <div class="rx-phone__bar">
+                            <span class="rx-phone__back">‹</span>
+                            <span class="rx-avatar" id="phone-avatar">JF</span>
+                            <div><strong id="phone-name">Jefatura</strong><small>en línea</small></div>
+                            <span class="rx-phone__icons">📹 📞</span>
+                        </div>
+                        <div class="rx-phone__chat">
+                            <span class="rx-phone__day">HOY</span>
+                            <div class="rx-phone__bubble">
+                                <div id="report-preview" class="rx-text">Cargando vista previa…</div>
+                                <footer><time id="phone-time">{% now "H:i" %}</time><span class="rx-ticks state-enviado">✓✓</span></footer>
+                            </div>
+                        </div>
+                        <div class="rx-phone__input"><span>Mensaje</span><b>🎤</b></div>
+                    </div>
+                    <figcaption>Así le llegará a tu jefe</figcaption>
+                </figure>
             </div>
         </section>
 
-        <section class="page-shell report-history">
-            <div class="section-intro"><div><p class="eyebrow">Historial</p><h2>Mis mensajes con jefatura</h2></div><p>Reportes que enviaste y avisos que te mandó tu jefe (zona del día y mensajes).</p></div>
-            <div class="panel">{% include "accounts/partials/message_list.html" with messages=my_messages %}</div>
+        <section class="page-shell rx-section rx-history" id="historial">
+            <div class="rx-head">
+                <div><p class="eyebrow">Historial</p><h2>Mis mensajes con jefatura</h2></div>
+                <nav class="rx-tabs" aria-label="Filtrar mensajes">
+                    <a class="{% if view != 'recibidos' and view != 'enviados' %}active{% endif %}" href="?ver=todos#historial">Todos <b>{{ counts.todos }}</b></a>
+                    <a class="{% if view == 'enviados' %}active{% endif %}" href="?ver=enviados#historial">Mis reportes <b>{{ counts.enviados }}</b></a>
+                    <a class="{% if view == 'recibidos' %}active{% endif %}" href="?ver=recibidos#historial">De jefatura <b>{{ counts.recibidos }}</b></a>
+                </nav>
+            </div>
+            <div class="rx-chat-panel">{% include "dashboard/partials/chat_timeline.html" %}</div>
         </section>
         {% endif %}
     </main>

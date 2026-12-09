@@ -1,0 +1,32 @@
+{% load h2o_extras %}<div class="rx-timeline">
+{% for group in groups %}
+    <div class="rx-day"><span>{{ group.label }}</span></div>
+    {% for message in group.items %}{% with sender=message.remitente.id|stringformat:"s" me=current_user.id|stringformat:"s" %}
+    <article class="rx-msg {% if sender == me %}is-out{% else %}is-in{% endif %} kind-{{ message.tipo }}">
+        <span class="rx-avatar" aria-hidden="true">{{ message.remitente.nombre_completo|initials }}</span>
+        <div class="rx-msg__body">
+            <header>
+                <span class="rx-kind">{% if message.tipo == "reporte_diario" %}📋 Reporte de hoy{% elif message.tipo == "zona_del_dia" %}📍 Zona del día{% else %}✉ Mensaje{% endif %}</span>
+                <span class="rx-route">{% if sender == me %}Tú{% else %}{{ message.remitente.nombre_completo }}{% endif %} <i>→</i> {% if message.destinatario.id|stringformat:"s" == me %}ti{% else %}{{ message.destinatario.nombre_completo }}{% endif %}{% if message.destinatario.whatsapp %} <code>+{{ message.destinatario.whatsapp }}</code>{% endif %}</span>
+            </header>
+            <div class="rx-bubble">
+                <div class="rx-text">{{ message.texto|whatsapp }}</div>
+                <footer>
+                    {% if message.zona and message.tipo == "zona_del_dia" %}<span class="rx-zone">📍 {{ message.zona.nombre }}</span>{% endif %}
+                    <time datetime="{{ message.creado|date:'c' }}">{{ message.creado|time:"H:i" }}</time>
+                    {% if sender == me %}<span class="rx-ticks state-{{ message.estado }}" title="{{ message.estado_display }}">{% if message.estado == "fallido" %}!{% else %}✓✓{% endif %}</span>{% endif %}
+                </footer>
+            </div>
+            <span class="rx-state state-{{ message.estado }}">{% if message.estado == "enviado" %}Entregado por WhatsApp{% elif message.estado == "simulado" %}Modo simulado (WhatsApp sin vincular){% else %}No se pudo enviar{% endif %}</span>
+            {% if message.error %}<small class="rx-error">⚠ {{ message.error }}</small>{% endif %}
+        </div>
+    </article>
+    {% endwith %}{% endfor %}
+{% empty %}
+    <div class="rx-empty">
+        <span aria-hidden="true">💬</span>
+        <strong>Todavía no hay mensajes aquí.</strong>
+        <p>{% if current_user.rol == "jefe" %}Cuando tus trabajadores manden su reporte o tú les escribas, aparecerá en esta conversación.{% else %}Cuando mandes tu reporte o jefatura te escriba, aparecerá en esta conversación.{% endif %}</p>
+    </div>
+{% endfor %}
+</div>

@@ -559,7 +559,9 @@ class WhatsAppPortalTests(SimpleTestCase):
         self.assertContains(sent, "Mensaje enviado por WhatsApp a +523531112233")
         self.assertContains(zone, "Mensaje enviado por WhatsApp a Carlos")
         self.assertContains(history, 'class="active" href="?ver=recibidos#historial"')
-        self.assertContains(history, "<b>Para</b> José Téllez")
+        # Reporte recibido: «Carlos → ti», con su avatar y en formato de WhatsApp.
+        self.assertContains(history, "<i>→</i> ti")
+        self.assertContains(history, 'class="rx-msg is-in kind-reporte_diario"')
 
 
 @override_settings(
@@ -612,3 +614,17 @@ class AccountSwitchTests(SimpleTestCase):
             )
         self.assertContains(response, "No se envió nada", status_code=409)
         self.assertFalse(any("mensaje-directo" in call[1] for call in services.calls))
+
+
+class WhatsAppFormatTests(SimpleTestCase):
+    def test_whatsapp_markup_is_rendered_and_html_is_escaped(self):
+        from portal.templatetags.h2o_extras import initials, whatsapp, whatsapp_plain
+
+        html = whatsapp("*Trabajador:* Carlos <b>x</b>\n_Enviado desde H2Optima_ snake_case")
+        self.assertIn("<strong>Trabajador:</strong>", html)
+        self.assertIn("<em>Enviado desde H2Optima</em>", html)
+        self.assertIn("&lt;b&gt;", html)
+        self.assertIn("snake_case", html)
+        self.assertEqual(whatsapp_plain("*Hola*\n_mundo_"), "Hola mundo")
+        self.assertEqual(initials("Jose de Jesus Tellez Olloqui"), "JT")
+        self.assertEqual(initials("Carlos Daniel Tellez Olloqui"), "CT")

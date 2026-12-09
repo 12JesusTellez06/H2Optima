@@ -1,8 +1,10 @@
 import json
+from datetime import timedelta
 
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
@@ -155,11 +157,73 @@ REPORT_FILTERS = {
     "recibidos": ("reporte_diario",),
     "enviados": ("zona_del_dia", "mensaje_directo"),
 }
+# Para el trabajador es al revés: él envía reportes y recibe avisos.
+WORKER_FILTERS = {
+    "enviados": ("reporte_diario",),
+    "recibidos": ("zona_del_dia", "mensaje_directo"),
+}
+
+
+def _local_day(message):
+    created = message.get("creado")
+    if not created:
+        return None
+    return timezone.localtime(created).date() if hasattr(created, "hour") else created
+
+
+def _day_groups(messages):
+    """Agrupa el historial por día («Hoy», «Ayer», «martes 8 de diciembre»)."""
+    today = timezone.localdate()
+    groups = []
+    for message in messages:
+        day = _local_day(message)
+        if not groups or groups[-1]["day"] != day:
+            if day == today:
+                label = "Hoy"
+            elif day == today - timedelta(days=1):
+                label = "Ayer"
+            elif day:
+                label = date_format(day, r"l j \d\e F")
+            else:
+                label = "Sin fecha"
+            groups.append({"day": day, "label": label, "items": []})
+        groups[-1]["items"].append(message)
+    return groups
+
+
+def _filtered(messages, filters, view):
+    if view in filters:
+        return [message for message in messages if message["tipo"] in filters[view]]
+    return messages
+
+
+def _counts(messages, filters):
+    return {
+        "todos": len(messages),
+        **{
+            name: sum(1 for message in messages if message["tipo"] in kinds)
+            for name, kinds in filters.items()
+        },
+    }
+
+
+def _report_today(messages, user_id):
+    today = timezone.localdate()
+    return next(
+        (
+            message
+            for message in messages
+            if message["tipo"] == "reporte_diario"
+            and message["remitente"]["id"] == user_id
+            and message["estado"] != "fallido"
+            and _local_day(message) == today
+        ),
+        None,
+    )
 
 
 def _team_board(request, workers, messages):
     """Una tarjeta por trabajador con su reporte de hoy y su último mensaje."""
-    today = timezone.localdate()
     board = []
     for worker in workers:
         own = [
@@ -167,21 +231,10 @@ def _team_board(request, workers, messages):
             for message in messages
             if worker["id"] in (message["remitente"]["id"], message["destinatario"]["id"])
         ]
-        report_today = next(
-            (
-                message
-                for message in own
-                if message["tipo"] == "reporte_diario"
-                and message["remitente"]["id"] == worker["id"]
-                and message["estado"] != "fallido"
-                and timezone.localtime(message["creado"]).date() == today
-            ),
-            None,
-        )
         board.append(
             {
                 **worker,
-                "reporte_hoy": report_today,
+                "reporte_hoy": _report_today(own, worker["id"]),
                 "ultimo_mensaje": own[0] if own else None,
                 "mensajes_total": len(own),
             }
@@ -233,9 +286,8 @@ def _boss_report(request):
     workers = api.workers(request)
     board = _team_board(request, workers, messages)
     view = request.GET.get("ver", "todos")
-    shown = messages
-    if view in REPORT_FILTERS:
-        shown = [message for message in messages if message["tipo"] in REPORT_FILTERS[view]]
+    shown = _filtered(messages, REPORT_FILTERS, view)
+    reported = sum(1 for worker in board if worker["reporte_hoy"])
     return render(
         request,
         "dashboard/report.html",
@@ -246,16 +298,14 @@ def _boss_report(request):
                 api.whatsapp_status, request, default={"estado": "SERVICIO_APAGADO"}
             ),
             "team": board,
-            "reported_count": sum(1 for worker in board if worker["reporte_hoy"]),
+            "reported_count": reported,
+            "pending_count": len(board) - reported,
+            "progress": round(100 * reported / len(board)) if board else 0,
             "zones": zones,
             "today": timezone.localdate(),
             "view": view,
-            "all_messages": shown[:60],
-            "counts": {
-                "todos": len(messages),
-                "recibidos": sum(1 for m in messages if m["tipo"] in REPORT_FILTERS["recibidos"]),
-                "enviados": sum(1 for m in messages if m["tipo"] in REPORT_FILTERS["enviados"]),
-            },
+            "groups": _day_groups(shown[:60]),
+            "counts": _counts(messages, REPORT_FILTERS),
         },
     )
 
@@ -270,10 +320,27 @@ def report(request):
     if request.h2o_user.get("rol") == "jefe":
         return _boss_report(request)
     api.record_view(request, "Reporte", "Abrió la página para mandar su reporte de hoy.")
+    user = request.h2o_user
+    messages = _optional(api.messages, request) or []
+    view = request.GET.get("ver", "todos")
+    zone_notice = next(
+        (
+            message
+            for message in messages
+            if message["tipo"] == "zona_del_dia" and message["destinatario"]["id"] == user.get("id")
+        ),
+        None,
+    )
     return render(
         request,
         "dashboard/report.html",
-        {"my_messages": (_optional(api.messages, request) or [])[:30]},
+        {
+            "report_today": _report_today(messages, user.get("id")),
+            "zone_notice": zone_notice,
+            "view": view,
+            "groups": _day_groups(_filtered(messages, WORKER_FILTERS, view)[:40]),
+            "counts": _counts(messages, WORKER_FILTERS),
+        },
     )
 
 
