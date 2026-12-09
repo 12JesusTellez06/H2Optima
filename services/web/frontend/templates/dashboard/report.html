@@ -1,0 +1,74 @@
+{% load static %}
+<!doctype html>
+<html lang="es-MX">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Reporte diario del trabajador a jefatura por WhatsApp.">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <title>Mandar reporte | H2Optima</title>
+    <link rel="icon" href="{% static 'img/h2optima-logo.png' %}" type="image/png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/h2optima.css' %}">
+    <link rel="stylesheet" href="{% static 'css/whatsapp.css' %}">
+</head>
+<body class="methodology-page">
+    <header class="topbar">
+        <a class="brand" href="{% url 'dashboard:forecast' %}" aria-label="Ir a H2Optima">
+            <img src="{% static 'img/h2optima-logo.png' %}" alt="" width="52" height="52">
+            <span><strong>H2Optima</strong><small>Inteligencia hídrica · Jiquilpan</small></span>
+        </a>
+        <nav aria-label="Navegación principal"><a href="{% url 'dashboard:forecast' %}">Pronóstico</a><a href="{% url 'dashboard:methodology' %}">Metodología</a><a class="nav-active" href="{% url 'dashboard:report' %}">Mandar reporte</a></nav>
+        <div class="topbar-actions">
+            {% if current_user.rol == "jefe" %}<a class="boss-link" href="{% url 'accounts:boss_dashboard' %}">Panel de jefe</a>{% endif %}
+            <div class="status-chip status-ready"><i></i> WhatsApp</div>
+            <span class="operator-chip" title="{{ current_user.nombre_completo }}">{{ current_user.nombres|default:"Operador" }}</span>
+            <form method="post" action="{% url 'accounts:logout' %}" class="logout-form">{% csrf_token %}<button type="submit">Salir</button></form>
+        </div>
+    </header>
+
+    <main>
+        <section class="method-masthead report-masthead">
+            <div class="page-shell">
+                <p class="eyebrow eyebrow-light">Mandar reporte</p>
+                <h1>Tu reporte de hoy, directo al WhatsApp de tu jefe.</h1>
+                <p>{{ current_user.nombre_completo }} · Región {{ current_user.zona.nombre|default:"sin asignar" }} · {% now "l j \d\e F \d\e Y" %}</p>
+            </div>
+        </section>
+
+        <section id="reporte" class="page-shell report-section report-page">
+            <div class="section-intro">
+                <div><p class="eyebrow">Reporte de hoy</p><h2>Al terminar, avisa a tu jefe por WhatsApp.</h2></div>
+                <p>H2Optima redacta el reporte con tu nombre, tu región y los folios que generaste hoy. Revísalo, agrega un comentario si hace falta y envíalo.</p>
+            </div>
+            <div class="report-grid">
+                <article class="panel report-panel">
+                    <div class="panel-heading"><div><span class="panel-kicker">Reporte del día</span><h3>Enviar a jefatura</h3></div><span id="report-chip" class="auto-badge">✆ WhatsApp</span></div>
+                    <div class="report-meta">
+                        <div><span>Para</span><strong id="report-boss">Buscando a tu jefe…</strong></div>
+                        <div><span>Pronósticos de hoy</span><strong id="report-count">—</strong></div>
+                    </div>
+                    <label for="report-comment">Comentario (opcional)</label>
+                    <textarea id="report-comment" maxlength="500" placeholder="Ej. Se observó una fuga en la calle Hidalgo."></textarea>
+                    <button id="report-button" class="primary-button whatsapp-button" type="button"><span>Enviar reporte de hoy</span><b>✆</b></button>
+                    <p id="report-status" class="report-status" role="status"></p>
+                </article>
+                <article class="panel">
+                    <div class="panel-heading"><div><span class="panel-kicker">Vista previa</span><h3>Así le llegará el mensaje</h3></div></div>
+                    <div class="wa-chat"><p id="report-preview" class="wa-bubble">Cargando vista previa…</p></div>
+                </article>
+            </div>
+        </section>
+
+        <section class="page-shell report-history">
+            <div class="section-intro"><div><p class="eyebrow">Historial</p><h2>Mis mensajes con jefatura</h2></div><p>Reportes que enviaste y avisos que te mandó tu jefe (zona del día y mensajes).</p></div>
+            <div class="panel">{% include "accounts/partials/message_list.html" with messages=my_messages %}</div>
+        </section>
+    </main>
+
+    <footer><div class="page-shell footer-inner"><div><strong>H2Optima</strong><span>Planeación hídrica responsable para Jiquilpan</span></div><p>Modelo de apoyo a decisiones; toda acción operativa requiere validación humana.</p></div></footer>
+    <script src="{% static 'js/h2optima-report.js' %}" defer></script>
+</body>
+</html>

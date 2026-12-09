@@ -132,6 +132,19 @@ def methodology(request):
     )
 
 
+@login_required
+def report(request):
+    """Página del trabajador para mandar su reporte de hoy por WhatsApp."""
+    if request.h2o_user.get("rol") == "jefe":
+        return redirect("accounts:boss_whatsapp")
+    api.record_view(request, "Reporte", "Abrió la página para mandar su reporte de hoy.")
+    return render(
+        request,
+        "dashboard/report.html",
+        {"my_messages": (_optional(api.messages, request) or [])[:30]},
+    )
+
+
 # ---------------------------------------------------------------- jefatura
 
 

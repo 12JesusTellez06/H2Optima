@@ -65,3 +65,16 @@
 .wa-direct-grid { display: grid; grid-template-columns: minmax(0, .45fr) minmax(0, 1fr); gap: 16px; }
 .wa-direct-grid .muted-line { display: block; margin: -6px 0 10px; }
 @media (max-width: 900px) { .wa-direct-grid { grid-template-columns: 1fr; } }
+
+/* Página "Mandar reporte" y acceso desde Pronóstico */
+.report-page { padding-top: 46px; }
+.report-history { padding-bottom: 80px; }
+.report-history .panel { padding: 0; }
+.report-cta { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 70px; padding: 26px 30px; border: 1px solid #b7e4c7; border-radius: 22px; background: linear-gradient(135deg, #f0fdf4, #ecfeff); }
+.report-cta h2 { margin: 4px 0; }
+.report-cta p { margin: 0; color: var(--muted, #71838c); }
+.report-cta .primary-button { width: auto; min-width: 230px; text-decoration: none; }
+@media (max-width: 760px) { .report-cta { flex-direction: column; align-items: stretch; } }
+
+.report-section .panel { padding: 30px; }
+.report-section .panel-heading { margin-bottom: 20px; }

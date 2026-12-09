@@ -32,6 +32,7 @@ dashboard_patterns = (
         path("", views.home, name="home"),
         path("pronostico/", views.forecast, name="forecast"),
         path("metodologia/", views.methodology, name="methodology"),
+        path("reporte/", views.report, name="report"),
     ],
     "dashboard",
 )

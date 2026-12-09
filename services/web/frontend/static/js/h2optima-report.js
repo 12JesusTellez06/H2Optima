@@ -69,6 +69,8 @@ reportButton.addEventListener("click", async () => {
         );
         reportComment.value = "";
         renderPreview();
+        // Actualiza el historial de mensajes de la página.
+        window.setTimeout(() => window.location.reload(), 2500);
     } catch (error) {
         setStatus(error.message, "error");
     } finally {

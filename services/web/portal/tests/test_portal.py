@@ -424,12 +424,16 @@ class WhatsAppPortalTests(SimpleTestCase):
         services = FakeServices()
         self.sign_in(services)
         with patch("portal.api.requests.request", side_effect=services):
-            page = self.client.get("/pronostico/")
+            forecast_page = self.client.get("/pronostico/")
+            page = self.client.get("/reporte/")
             preview = self.client.get("/portal-api/reporte/vista-previa/")
             sent = self.client.post(
                 "/portal-api/reporte/", {"comentario": "Todo bien"}, content_type="application/json"
             )
+        self.assertContains(forecast_page, 'href="/reporte/"')
         self.assertContains(page, "Enviar reporte de hoy")
+        self.assertContains(page, "Mis mensajes con jefatura")
+        self.assertContains(page, 'class="nav-active" href="/reporte/"')
         self.assertEqual(preview.json()["pronosticos_hoy"], 2)
         self.assertEqual(sent.json()["mensaje"]["estado"], "simulado")
         self.assertIn(
@@ -446,7 +450,9 @@ class WhatsAppPortalTests(SimpleTestCase):
         self.sign_in(services, "jefe")
         with patch("portal.api.requests.request", side_effect=services):
             page = self.client.get("/pronostico/")
-        self.assertNotContains(page, "Enviar reporte de hoy")
+            report = self.client.get("/reporte/")
+        self.assertNotContains(page, "Mandar reporte")
+        self.assertRedirects(report, "/cuenta/jefatura/whatsapp/", fetch_redirect_response=False)
 
     def test_boss_sends_zone_of_the_day_and_updates_region(self):
         services = FakeServices(user=BOSS)
