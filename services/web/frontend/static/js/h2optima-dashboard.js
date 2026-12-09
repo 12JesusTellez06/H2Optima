@@ -141,8 +141,31 @@ function countUp(node, finalHours, label) {
     requestAnimationFrame(frame);
 }
 
+// Respaldo: si el servicio no mandó el plan, se aproxima con las variables usadas.
+function estimateValve(data) {
+    const variables = data.variables_utilizadas || {};
+    const hours = Number(variables.horas_suministro);
+    const average = Number(variables.promedio_consumo_7_dias_m3);
+    if (!(hours > 0) || !(average > 0)) return null;
+    const flow = average / hours;
+    const demand = Number(data.demanda_predicha_m3);
+    const interval = data.intervalo_aproximado_95_m3 || {};
+    const needed = demand / flow;
+    return {
+        horas: needed,
+        minutos: Math.round(needed * 60),
+        horas_min: Number(interval.inferior || demand) / flow,
+        horas_max: Number(interval.superior || demand) / flow,
+        caudal_m3h: Math.round(flow * 100) / 100,
+        caudal_lps: Math.round((flow * 1000 / 3600) * 10) / 10,
+        horas_habituales: hours,
+        excede_24_h: needed > 24,
+        fuente: data.modo_captura === "manual" ? "captura_manual" : "estimado",
+    };
+}
+
 function displayValve(data) {
-    const plan = data.valvula;
+    const plan = data.valvula || estimateValve(data);
     if (!plan || !valveSection) {
         if (valveSection) valveSection.hidden = true;
         return;
@@ -182,9 +205,12 @@ function displayValve(data) {
     warning.textContent = plan.excede_24_h
         ? "Con el caudal actual no alcanza a entregarse en un día: revisa la presión o reparte la entrega con otro tanque."
         : "";
-    document.querySelector("#valve-note").textContent = plan.fuente === "captura_manual"
-        ? "Caudal aproximado con lo que capturaste: promedio de 7 días ÷ horas de suministro. Confirma la presión en campo."
-        : "Se calcula con el caudal real de la colonia: consumo de los últimos 7 días ÷ horas de suministro. Confirma la presión en campo antes de cerrar.";
+    const notes = {
+        captura_manual: "Caudal aproximado con lo que capturaste: promedio de 7 días ÷ horas de suministro. Confirma la presión en campo.",
+        estimado: "Caudal aproximado: promedio de consumo de 7 días ÷ horas de suministro del último día. Confirma la presión en campo.",
+    };
+    document.querySelector("#valve-note").textContent = notes[plan.fuente]
+        || "Se calcula con el caudal real de la colonia: consumo de los últimos 7 días ÷ horas de suministro. Confirma la presión en campo antes de cerrar.";
     updateValveSchedule();
 
     // Reinicia la animación: la llave gira, corre el agua y se llena el tanque.

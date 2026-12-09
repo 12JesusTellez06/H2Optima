@@ -50,6 +50,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.template.context_processors.csrf",
                 "portal.context_processors.current_user",
+                "portal.context_processors.assets",
             ],
         },
     }
