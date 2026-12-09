@@ -239,6 +239,62 @@ class ZoneOfTheDayView(APIView):
         return delivery_response(message)
 
 
+class DirectMessageSerializer(serializers.Serializer):
+    trabajador = serializers.IntegerField(min_value=1)
+    texto = serializers.CharField(max_length=1000)
+
+
+class DirectMessageView(APIView):
+    """El jefe escribe un mensaje libre al WhatsApp registrado del trabajador."""
+
+    permission_classes = (IsBoss,)
+
+    def post(self, request):
+        serializer = DirectMessageSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            worker = clients.worker(data["trabajador"], request.auth)
+        except clients.ServiceError as error:
+            if error.status_code == 404:
+                return Response({"detalle": "El trabajador no existe."}, status=404)
+            return service_error_response(error)
+        except clients.ServiceUnavailable as error:
+            return service_error_response(error)
+        if not worker.get("whatsapp"):
+            return Response(
+                {"detalle": f"{worker['nombre_completo']} no tiene WhatsApp registrado."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        zone = worker.get("zona") or {}
+        message = deliver(
+            Message(
+                kind=Message.Kind.DIRECT,
+                sender_id=request.user.id,
+                sender_name=request.user.name,
+                sender_role=request.user.role,
+                recipient_id=worker["id"],
+                recipient_name=worker["nombre_completo"],
+                phone=worker["whatsapp"],
+                zone_code=zone.get("codigo", ""),
+                zone_name=zone.get("nombre", ""),
+                text=texts.direct_message(
+                    worker=worker, boss_name=request.user.name, text=data["texto"].strip()
+                ),
+            )
+        )
+        clients.record_activity(
+            request.auth,
+            client_ip=client_ip(request),
+            description=(
+                f"Envió un mensaje a {worker['nombre_completo']} · {message.get_status_display()}."
+            ),
+            successful=message.status != Message.Status.FAILED,
+            metadata={"message_id": message.pk, "worker_id": worker["id"]},
+        )
+        return delivery_response(message)
+
+
 # --------------------------------------------------------------------------- historial
 
 

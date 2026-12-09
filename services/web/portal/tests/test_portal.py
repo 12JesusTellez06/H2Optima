@@ -171,6 +171,33 @@ class FakeServices:
             ),
             ("POST", "/api/pronosticos/demanda/"): lambda: self.forecast(json),
             ("PATCH", "/api/usuarios/trabajadores/7/"): (200, dict(WORKER)),
+            ("PATCH", "/api/usuarios/trabajadores/7/whatsapp/"): (
+                200,
+                {**WORKER, "whatsapp": "523531112233"},
+            ),
+            ("POST", "/api/notificaciones/mensaje-directo/"): lambda: (
+                (
+                    201,
+                    {
+                        "mensaje": {
+                            **MESSAGE,
+                            "estado": "enviado",
+                            "destinatario": {
+                                "id": 7,
+                                "nombre_completo": "Carlos",
+                                "whatsapp": "523531112233",
+                            },
+                        }
+                    },
+                )
+                if json and json.get("texto") != "falla"
+                else (
+                    502,
+                    {
+                        "detalle": "No se pudo enviar el WhatsApp: WhatsApp no está vinculado. Ve a Jefatura > WhatsApp y escanea el QR."
+                    },
+                )
+            ),
             ("PATCH", "/api/usuarios/auth/me/"): (200, {**self.user, "whatsapp": "523539998877"}),
             ("GET", "/api/notificaciones/reporte-diario/vista-previa/"): (
                 200,
@@ -467,3 +494,28 @@ class WhatsAppPortalTests(SimpleTestCase):
         with patch("portal.api.requests.request", side_effect=services):
             page = self.client.get("/cuenta/jefatura/personal/")
         self.assertContains(page, "Reporte de hoy enviado")
+
+    def test_boss_sends_direct_message_and_saves_the_number(self):
+        services = FakeServices(user=BOSS)
+        self.sign_in(services, "jefe")
+        with patch("portal.api.requests.request", side_effect=services):
+            page = self.client.get("/cuenta/jefatura/personal/7/")
+            sent = self.client.post(
+                "/cuenta/jefatura/personal/7/",
+                {"action": "send_message", "whatsapp": "353 111 2233", "text": "Junta a las 8"},
+            )
+            failed = self.client.post(
+                "/cuenta/jefatura/personal/7/",
+                {"action": "send_message", "whatsapp": "353 111 2233", "text": "falla"},
+            )
+        self.assertContains(page, "Mandar mensaje al número vinculado")
+        self.assertContains(sent, "Mensaje enviado por WhatsApp a +523531112233")
+        self.assertIn(
+            (
+                "PATCH",
+                "http://ms-usuarios:8000/api/usuarios/trabajadores/7/whatsapp/",
+                {"whatsapp": "353 111 2233"},
+            ),
+            services.calls,
+        )
+        self.assertContains(failed, "escanea el QR")

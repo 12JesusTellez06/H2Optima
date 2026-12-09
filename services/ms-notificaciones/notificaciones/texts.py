@@ -78,3 +78,17 @@ def zone_of_the_day(*, worker, zone, boss_name, day, note=""):
         f"— {boss_name}, Jefatura",
     ]
     return "\n".join(lines)
+
+
+def direct_message(*, worker, boss_name, text):
+    first_name = (worker.get("nombres") or worker["nombre_completo"]).split(" ")[0]
+    return "\n".join(
+        [
+            "💧 *H2Optima · Mensaje de Jefatura*",
+            "",
+            f"Hola {first_name}:",
+            text,
+            "",
+            f"— {boss_name}, Jefatura",
+        ]
+    )

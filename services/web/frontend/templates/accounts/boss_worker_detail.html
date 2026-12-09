@@ -4,6 +4,18 @@
     <div class="person-hero"><span>{{ worker.nombres|slice:":1" }}{{ worker.apellidos|slice:":1" }}</span><div><h2>{{ worker.nombre_completo|default:"Sin nombre" }}</h2><p>{{ worker.email }}</p><em>{% if worker.activo %}Cuenta activa{% else %}Cuenta bloqueada{% endif %}</em></div></div>
     <a class="primary-link" href="{% url 'accounts:boss_worker_forecasts' worker.id %}">Ver {{ worker.pronosticos_total }} pronósticos →</a>
 </div>
+<section class="boss-card wa-direct" id="mensaje">
+    <div class="card-title"><div><p>WhatsApp</p><h2>Mandar mensaje al número vinculado</h2></div>{% if worker.whatsapp %}<span class="wa-chip ok">+{{ worker.whatsapp }}</span>{% else %}<span class="wa-chip off">Sin número registrado</span>{% endif %}</div>
+    <form method="post" class="boss-form wa-direct-form" novalidate>{% csrf_token %}<input type="hidden" name="action" value="send_message">
+        {% if message_notice %}<div class="wa-notice {% if message_notice.ok %}ok{% else %}error{% endif %}" role="status">{{ message_notice.text }}</div>{% endif %}
+        <div class="wa-direct-grid">
+            <div><label for="{{ message_form.whatsapp.id_for_label }}">{{ message_form.whatsapp.label }}</label>{{ message_form.whatsapp }}{% for error in message_form.whatsapp.errors %}<small class="field-error">{{ error }}</small>{% endfor %}<small class="muted-line">Si cambias el número, se guarda como el WhatsApp de {{ worker.nombres|default:"este trabajador" }}.</small></div>
+            <div><label for="{{ message_form.text.id_for_label }}">{{ message_form.text.label }}</label>{{ message_form.text }}{% for error in message_form.text.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
+        </div>
+        <button class="primary-button whatsapp-button" type="submit">Mandar mensaje <span>✆</span></button>
+    </form>
+</section>
+
 <div class="detail-grid">
     <section class="boss-card">
         <div class="card-title"><div><p>Edición</p><h2>Datos y región asignada</h2></div></div>
@@ -22,12 +34,12 @@
         <div class="card-title"><div><p>WhatsApp</p><h2>Zona que le toca hoy</h2></div>{% if worker.whatsapp %}<span class="wa-chip ok">+{{ worker.whatsapp }}</span>{% else %}<span class="wa-chip off">Sin WhatsApp</span>{% endif %}</div>
         <form method="post" class="boss-form" novalidate>{% csrf_token %}<input type="hidden" name="action" value="send_zone">
             {% if notice %}<div class="wa-notice {% if notice.ok %}ok{% else %}error{% endif %}" role="status">{{ notice.text }}</div>{% endif %}
-            {% if not worker.whatsapp %}<div class="rule-note"><b>Falta su número</b><span>Agrégalo en «Datos y región asignada» para poder enviarle mensajes.</span></div>{% endif %}
+            {% if not worker.whatsapp %}<div class="rule-note"><b>Falta su número</b><span>Escríbelo arriba en «Mandar mensaje al número vinculado» o en «Datos y región asignada».</span></div>{% endif %}
             <label for="{{ zone_form.zone.id_for_label }}">{{ zone_form.zone.label }}</label>{{ zone_form.zone }}
             <label for="{{ zone_form.day.id_for_label }}">{{ zone_form.day.label }}</label>{{ zone_form.day }}{% for error in zone_form.day.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
             <label for="{{ zone_form.note.id_for_label }}">{{ zone_form.note.label }}</label>{{ zone_form.note }}
             <label class="boss-check-row">{{ zone_form.update_region }} {{ zone_form.update_region.label }}</label>
-            <button class="primary-button whatsapp-button" type="submit" {% if not worker.whatsapp %}disabled{% endif %}>Enviar por WhatsApp <span>✆</span></button>
+            <button class="primary-button whatsapp-button" type="submit">Enviar por WhatsApp <span>✆</span></button>
         </form>
     </section>
     <section class="boss-card">

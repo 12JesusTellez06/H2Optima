@@ -295,6 +295,26 @@ def messages(request, user_id=None, scope=None):
     )
 
 
+def set_worker_whatsapp(request, pk, number):
+    return call(
+        "ms-usuarios",
+        "PATCH",
+        f"/api/usuarios/trabajadores/{pk}/whatsapp/",
+        request=request,
+        json={"whatsapp": number},
+    )
+
+
+def send_direct_message(request, worker_id, text):
+    return call(
+        "ms-notificaciones",
+        "POST",
+        "/api/notificaciones/mensaje-directo/",
+        request=request,
+        json={"trabajador": worker_id, "texto": text},
+    )
+
+
 def notifications_summary(request):
     return call("ms-notificaciones", "GET", "/api/notificaciones/resumen/", request=request)
 

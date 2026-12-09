@@ -270,3 +270,17 @@ class ListUsersCommandTests(BaseUsersTest):
         output = StringIO()
         call_command("list_h2optima_users", "--contrasena-inicial", stdout=output)
         self.assertIn("fue cambiada", output.getvalue())
+
+
+class WorkerWhatsAppEndpointTests(BaseUsersTest):
+    def test_boss_sets_only_the_whatsapp_number(self):
+        self.authenticate(self.boss)
+        url = f"/api/usuarios/trabajadores/{self.worker.pk}/whatsapp/"
+        response = self.client.patch(url, {"whatsapp": "3531112233"}, format="json")
+        self.assertEqual(response.data["whatsapp"], "523531112233")
+        self.assertEqual(response.data["zona"]["codigo"], "JIQ-CEN")
+        self.assertEqual(self.client.patch(url, {"whatsapp": "12"}, format="json").status_code, 400)
+        self.authenticate(self.worker)
+        self.assertEqual(
+            self.client.patch(url, {"whatsapp": "3531112233"}, format="json").status_code, 403
+        )

@@ -12,6 +12,11 @@ urlpatterns = [
     path("resumen/", views.SummaryView.as_view(), name="summary"),
     path("trabajadores/", views.WorkerListCreateView.as_view(), name="workers"),
     path("trabajadores/<int:pk>/", views.WorkerDetailView.as_view(), name="worker-detail"),
+    path(
+        "trabajadores/<int:pk>/whatsapp/",
+        views.WorkerWhatsAppView.as_view(),
+        name="worker-whatsapp",
+    ),
     path("trabajadores/<int:pk>/estado/", views.WorkerStatusView.as_view(), name="worker-status"),
     path(
         "trabajadores/<int:pk>/contrasena/",

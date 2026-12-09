@@ -7,6 +7,7 @@ class Message(models.Model):
     class Kind(models.TextChoices):
         DAILY_REPORT = "reporte_diario", "Reporte de hoy (trabajador → jefe)"
         ZONE_ASSIGNMENT = "zona_del_dia", "Zona del día (jefe → trabajador)"
+        DIRECT = "mensaje_directo", "Mensaje de jefatura (jefe → trabajador)"
 
     class Status(models.TextChoices):
         SENT = "enviado", "Enviado por WhatsApp"

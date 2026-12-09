@@ -8,7 +8,14 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import api
 from .auth import boss_required, end_session, login_required, start_session
-from .forms import LoginForm, MyWhatsAppForm, WorkerEditForm, WorkerForm, ZoneOfTheDayForm
+from .forms import (
+    DirectMessageForm,
+    LoginForm,
+    MyWhatsAppForm,
+    WorkerEditForm,
+    WorkerForm,
+    ZoneOfTheDayForm,
+)
 
 # ---------------------------------------------------------------- acceso
 
@@ -268,6 +275,33 @@ def _send_zone_of_the_day(request, worker, form):
     }
 
 
+def _digits(value):
+    return "".join(character for character in (value or "") if character.isdigit())
+
+
+def _send_direct_message(request, worker, form):
+    """Guarda el número si cambió y envía el mensaje libre."""
+    number = form.cleaned_data["whatsapp"]
+    current = worker.get("whatsapp", "")
+    if _digits(number) and not current.endswith(_digits(number)[-10:]):
+        try:
+            worker = api.set_worker_whatsapp(request, worker["id"], number)
+        except api.ApiError as error:
+            return {"ok": False, "text": error.message}, worker
+    try:
+        result = api.send_direct_message(request, worker["id"], form.cleaned_data["text"])
+    except api.ApiError as error:
+        return {"ok": False, "text": error.message}, worker
+    message = result["mensaje"]
+    label = (
+        "enviado por WhatsApp" if message["estado"] == "enviado" else "guardado en modo simulado"
+    )
+    return {
+        "ok": True,
+        "text": f"Mensaje {label} a +{message['destinatario']['whatsapp']}.",
+    }, worker
+
+
 @boss_required
 def boss_worker_detail(request, pk):
     worker = _get_worker(request, pk)
@@ -281,8 +315,10 @@ def boss_worker_detail(request, pk):
     zones = api.zones(request)
     credentials = None
     notice = None
+    message_notice = None
     form = WorkerEditForm(initial=WorkerEditForm.initial_from(worker), zones=zones)
     zone_form = _zone_form(worker, zones)
+    message_form = DirectMessageForm(initial={"whatsapp": worker.get("whatsapp", "")})
 
     if request.method == "POST":
         action = request.POST.get("action")
@@ -302,6 +338,19 @@ def boss_worker_detail(request, pk):
             worker = _get_worker(request, pk)
         elif action == "reset_password":
             credentials = api.reset_password(request, pk)
+        elif action == "send_message":
+            message_form = DirectMessageForm(request.POST)
+            if message_form.is_valid():
+                try:
+                    message_notice, worker = _send_direct_message(request, worker, message_form)
+                except api.ServiceUnavailable as error:
+                    message_notice = {"ok": False, "text": str(error)}
+                worker = _get_worker(request, pk)
+                form = WorkerEditForm(initial=WorkerEditForm.initial_from(worker), zones=zones)
+                if message_notice["ok"]:
+                    message_form = DirectMessageForm(
+                        initial={"whatsapp": worker.get("whatsapp", "")}
+                    )
         elif action == "send_zone":
             zone_form = _zone_form(worker, zones, request.POST)
             if zone_form.is_valid():
@@ -321,6 +370,8 @@ def boss_worker_detail(request, pk):
             "worker_form": form,
             "zone_form": zone_form,
             "notice": notice,
+            "message_form": message_form,
+            "message_notice": message_notice,
             "credentials": credentials,
             "recent_activities": api.activity(request, user_id=pk, limit=10),
             "worker_messages": (_optional(api.messages, request, user_id=pk) or [])[:8],

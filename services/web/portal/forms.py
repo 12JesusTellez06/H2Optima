@@ -176,3 +176,31 @@ class MyWhatsAppForm(forms.Form):
         cleaned_data = super().clean()
         cleaned_data["whatsapp"] = _check_whatsapp(self)
         return cleaned_data
+
+
+class DirectMessageForm(forms.Form):
+    """Mensaje libre del jefe al WhatsApp registrado del trabajador."""
+
+    whatsapp = forms.CharField(
+        label="Número de WhatsApp del trabajador",
+        max_length=20,
+        widget=forms.TextInput(
+            attrs={"class": "boss-input", "placeholder": "353 123 4567", "inputmode": "tel"}
+        ),
+    )
+    text = forms.CharField(
+        label="Mensaje",
+        max_length=1000,
+        widget=forms.Textarea(
+            attrs={
+                "class": "boss-input boss-textarea",
+                "rows": 3,
+                "placeholder": "Escribe el mensaje que le llegará por WhatsApp…",
+            }
+        ),
+    )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        cleaned_data["whatsapp"] = _check_whatsapp(self)
+        return cleaned_data

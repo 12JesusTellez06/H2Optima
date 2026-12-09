@@ -58,3 +58,10 @@
 .report-status.error { color: #b84251; }
 .whatsapp-button { background: linear-gradient(135deg, #128c7e, #25d366) !important; }
 @media (max-width: 900px) { .report-grid { grid-template-columns: 1fr; } }
+
+/* Mensaje directo del jefe al trabajador */
+.wa-direct { margin-bottom: 18px; }
+.wa-direct-form { padding: 18px 22px 22px; }
+.wa-direct-grid { display: grid; grid-template-columns: minmax(0, .45fr) minmax(0, 1fr); gap: 16px; }
+.wa-direct-grid .muted-line { display: block; margin: -6px 0 10px; }
+@media (max-width: 900px) { .wa-direct-grid { grid-template-columns: 1fr; } }

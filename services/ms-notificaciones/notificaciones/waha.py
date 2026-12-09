@@ -29,8 +29,27 @@ def is_simulated():
     return settings.NOTIF_MODO != "waha"
 
 
+STATUS_HELP = {
+    "WAHA_APAGADO": "El contenedor waha no responde. Revisa que esté encendido en Docker Desktop.",
+    "API_KEY_INVALIDA": "WAHA rechazó la clave: WAHA_API_KEY de .env no coincide con la de waha.",
+    "SIN_SESION": "WhatsApp no está vinculado. Ve a Jefatura > WhatsApp y escanea el QR.",
+    "SCAN_QR_CODE": "WhatsApp no está vinculado. Ve a Jefatura > WhatsApp y escanea el QR.",
+    "STARTING": "WhatsApp se está iniciando. Espera unos segundos y vuelve a intentar.",
+    "STOPPED": "La sesión de WhatsApp está detenida. Ve a Jefatura > WhatsApp e iníciala.",
+    "FAILED": "La sesión de WhatsApp falló. Desvincula y vuelve a escanear el QR.",
+}
+
+
+def ensure_ready():
+    """Confirma que la sesión esté conectada antes de enviar; si no, explica qué hacer."""
+    state = session_status()["estado"]
+    if state != "WORKING":
+        raise WhatsAppError(STATUS_HELP.get(state, f"WhatsApp no está listo (estado {state})."))
+
+
 def send_text(phone, text):
     """Envía un texto y devuelve el id del mensaje en WhatsApp."""
+    ensure_ready()
     session = settings.WAHA_SESSION
     timeout = settings.WAHA_TIMEOUT_SECONDS
     digits = "".join(character for character in phone if character.isdigit())
@@ -58,6 +77,8 @@ def send_text(phone, text):
         raise WhatsAppError(
             "No se pudo conectar con WAHA. Revisa que el contenedor waha esté encendido."
         ) from error
+    if response.status_code == 401:
+        raise WhatsAppError(STATUS_HELP["API_KEY_INVALIDA"])
     if response.status_code >= 300:
         raise WhatsAppError(f"WAHA respondió {response.status_code}: {response.text[:200]}")
     data = response.json() if response.content else {}

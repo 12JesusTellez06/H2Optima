@@ -319,6 +319,26 @@ class WorkerDetailView(APIView):
         return Response(serialize_user(get_object_or_404(worker_queryset(), pk=pk)))
 
 
+class WorkerWhatsAppView(APIView):
+    """El jefe registra o cambia solo el número de WhatsApp de un trabajador."""
+
+    permission_classes = (IsBoss,)
+
+    def patch(self, request, pk):
+        worker = get_object_or_404(worker_queryset(), pk=pk)
+        serializer = WhatsAppSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        save_whatsapp(worker, serializer.validated_data["whatsapp"])
+        log_activity(
+            request,
+            action=ActivityLog.Action.PROFILE_UPDATED,
+            module="WhatsApp",
+            description=f"Registró el WhatsApp de {worker.get_full_name()}.",
+            metadata={"worker_id": worker.pk},
+        )
+        return Response(serialize_user(get_object_or_404(worker_queryset(), pk=pk)))
+
+
 class WorkerStatusView(APIView):
     permission_classes = (IsBoss,)
 

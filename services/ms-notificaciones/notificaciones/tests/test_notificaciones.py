@@ -108,7 +108,11 @@ class DailyReportTests(APITestCase):
     )
     @patch(
         "notificaciones.waha.requests.get",
-        return_value=response(200, {"numberExists": True, "chatId": "5213539998877@c.us"}),
+        side_effect=lambda url, **kwargs: (
+            response(200, {"status": "WORKING", "me": {"id": "5213531356850@c.us"}})
+            if url.endswith("/api/sessions/default")
+            else response(200, {"numberExists": True, "chatId": "5213539998877@c.us"})
+        ),
     )
     @patch("notificaciones.clients.my_boss", return_value=BOSS)
     def test_report_is_sent_with_waha(self, boss, get, post, me, forecasts, activity):
@@ -217,3 +221,39 @@ class HistoryAndSessionTests(APITestCase):
         self.assertEqual(
             self.client.get("/api/notificaciones/whatsapp/estado/").data["estado"], "SIN_SESION"
         )
+
+
+@patch("notificaciones.clients.record_activity")
+class DirectMessageTests(APITestCase):
+    def setUp(self):
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {make_token(user_id=1, role='jefe', zone=None, name='José Téllez')}"
+        )
+
+    @patch("notificaciones.clients.worker", return_value=WORKER)
+    def test_boss_sends_free_text(self, worker, activity):
+        result = self.client.post(
+            "/api/notificaciones/mensaje-directo/",
+            {"trabajador": 7, "texto": "Mañana hay junta a las 8"},
+            format="json",
+        )
+        self.assertEqual(result.status_code, 201, result.content)
+        message = Message.objects.get()
+        self.assertEqual(message.kind, "mensaje_directo")
+        self.assertIn("Hola Diego:", message.text)
+        self.assertIn("Mañana hay junta a las 8", message.text)
+
+    @override_settings(NOTIF_MODO="waha")
+    @patch(
+        "notificaciones.waha.requests.get", return_value=response(200, {"status": "SCAN_QR_CODE"})
+    )
+    @patch("notificaciones.clients.worker", return_value=WORKER)
+    def test_explains_that_whatsapp_is_not_linked(self, worker, get, activity):
+        result = self.client.post(
+            "/api/notificaciones/mensaje-directo/",
+            {"trabajador": 7, "texto": "Hola"},
+            format="json",
+        )
+        self.assertEqual(result.status_code, 502)
+        self.assertIn("escanea el QR", result.data["detalle"])
+        self.assertEqual(Message.objects.get().status, "fallido")
