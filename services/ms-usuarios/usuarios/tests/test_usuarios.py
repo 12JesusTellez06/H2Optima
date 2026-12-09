@@ -252,3 +252,21 @@ class WhatsAppContactTests(BaseUsersTest):
         boss = self.client.get("/api/usuarios/contactos/mi-jefe/")
         self.assertEqual(boss.data["whatsapp"], "523539998877")
         self.assertEqual(boss.data["id"], self.boss.pk)
+
+
+class ListUsersCommandTests(BaseUsersTest):
+    def test_shows_initial_password_only_when_it_is_still_valid(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        output = StringIO()
+        call_command("list_h2optima_users", "--contrasena-inicial", stdout=output)
+        text = output.getvalue()
+        self.assertIn("Tellez@", text)
+        self.assertIn("(la que se escribió al crearla)", text)
+        self.worker.set_password("Otra@")
+        self.worker.save()
+        output = StringIO()
+        call_command("list_h2optima_users", "--contrasena-inicial", stdout=output)
+        self.assertIn("fue cambiada", output.getvalue())

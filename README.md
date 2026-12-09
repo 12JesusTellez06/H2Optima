@@ -158,6 +158,13 @@ docker compose logs -f ms-ia   # registros de un servicio
 docker compose down            # detener
 ```
 
+### Cuentas para probar
+
+Con H2Optima encendido, haz doble clic en **`USUARIOS_DE_PRUEBA.cmd`**. Trae los
+usuarios y pronósticos de la versión anterior y muestra cada cuenta con su correo,
+su región y la contraseña que genera el sistema (`ApellidoPaterno@`). También deja
+poner una contraseña nueva al jefe si no la recuerdas.
+
 ### Primer jefe
 
 ```powershell
