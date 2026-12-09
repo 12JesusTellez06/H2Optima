@@ -1,1 +1,10 @@
-<div class="wa-messages">{% for message in messages %}<article class="wa-message"><header><strong>{{ message.tipo_display }}</strong><span>{{ message.remitente.nombre_completo }} → {{ message.destinatario.nombre_completo }}</span><span>{{ message.creado|date:"d M Y · H:i" }}</span><span class="wa-chip {% if message.estado == 'enviado' %}ok{% elif message.estado == 'simulado' %}sim{% else %}off{% endif %}">{{ message.estado_display }}</span></header><p class="wa-bubble">{{ message.texto }}</p>{% if message.error %}<small class="wa-error">{{ message.error }}</small>{% endif %}</article>{% empty %}<div class="empty-activity">Todavía no hay mensajes de WhatsApp.</div>{% endfor %}</div>
+<div class="wa-messages">{% for message in messages %}{% with outgoing=message.remitente.id|stringformat:"s" %}<article class="wa-message {% if outgoing == current_user.id|stringformat:'s' %}outgoing{% else %}incoming{% endif %}">
+    <header>
+        <span class="wa-type wa-type-{{ message.tipo }}">{% if message.tipo == "reporte_diario" %}Reporte de hoy{% elif message.tipo == "zona_del_dia" %}Zona del día{% else %}Mensaje{% endif %}</span>
+        <span class="wa-route"><b>De</b> {{ message.remitente.nombre_completo }} <i>→</i> <b>Para</b> {{ message.destinatario.nombre_completo }}{% if message.destinatario.whatsapp %} <code>+{{ message.destinatario.whatsapp }}</code>{% endif %}</span>
+        <time>{{ message.creado|date:"d M Y · H:i" }}</time>
+        <span class="wa-chip {% if message.estado == 'enviado' %}ok{% elif message.estado == 'simulado' %}sim{% else %}off{% endif %}">{{ message.estado_display }}</span>
+    </header>
+    <p class="wa-bubble">{{ message.texto }}</p>
+    {% if message.error %}<small class="wa-error">⚠ {{ message.error }}</small>{% endif %}
+</article>{% endwith %}{% empty %}<div class="empty-activity">Todavía no hay mensajes de WhatsApp.</div>{% endfor %}</div>

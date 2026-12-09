@@ -132,39 +132,135 @@ def methodology(request):
     )
 
 
+REPORT_FILTERS = {
+    "recibidos": ("reporte_diario",),
+    "enviados": ("zona_del_dia", "mensaje_directo"),
+}
+
+
+def _team_board(request, workers, messages):
+    """Una tarjeta por trabajador con su reporte de hoy y su último mensaje."""
+    today = timezone.localdate()
+    board = []
+    for worker in workers:
+        own = [
+            message
+            for message in messages
+            if worker["id"] in (message["remitente"]["id"], message["destinatario"]["id"])
+        ]
+        report_today = next(
+            (
+                message
+                for message in own
+                if message["tipo"] == "reporte_diario"
+                and message["remitente"]["id"] == worker["id"]
+                and message["estado"] != "fallido"
+                and timezone.localtime(message["creado"]).date() == today
+            ),
+            None,
+        )
+        board.append(
+            {
+                **worker,
+                "reporte_hoy": report_today,
+                "ultimo_mensaje": own[0] if own else None,
+                "mensajes_total": len(own),
+            }
+        )
+    return board
+
+
+def _boss_report(request):
+    """Pestaña «Reporte» del jefe dentro del panel de operador (sin ir a Jefatura)."""
+    zones = api.zones(request)
+    notice = None
+    if request.method == "POST":
+        action = request.POST.get("action")
+        worker_id = request.POST.get("trabajador", "")
+        try:
+            if action in ("send_message", "send_zone"):
+                worker = _get_worker(request, int(worker_id)) if worker_id.isdigit() else None
+                if worker is None:
+                    notice = {"ok": False, "text": "Selecciona un trabajador válido."}
+                elif action == "send_message":
+                    form = DirectMessageForm(request.POST)
+                    if form.is_valid():
+                        notice, _ = _send_direct_message(request, worker, form)
+                    else:
+                        notice = {
+                            "ok": False,
+                            "text": " ".join(
+                                error for errors in form.errors.values() for error in errors
+                            ),
+                        }
+                else:
+                    form = _zone_form(worker, zones, request.POST)
+                    if form.is_valid():
+                        notice = _send_zone_of_the_day(request, worker, form)
+                    else:
+                        notice = {"ok": False, "text": "Revisa la zona y el día."}
+                if notice is not None:
+                    notice["worker_id"] = worker["id"] if worker else None
+            elif action == "start_session":
+                api.whatsapp_start(request)
+                notice = {"ok": True, "text": "Escanea el código QR con el celular de jefatura."}
+        except api.ApiError as error:
+            notice = {"ok": False, "text": error.message}
+        except api.ServiceUnavailable as error:
+            notice = {"ok": False, "text": str(error)}
+
+    api.record_view(request, "Reporte", "Consultó los reportes de sus trabajadores.")
+    messages = _optional(api.messages, request) or []
+    workers = api.workers(request)
+    board = _team_board(request, workers, messages)
+    view = request.GET.get("ver", "todos")
+    shown = messages
+    if view in REPORT_FILTERS:
+        shown = [message for message in messages if message["tipo"] in REPORT_FILTERS[view]]
+    return render(
+        request,
+        "dashboard/report.html",
+        {
+            "boss_mode": True,
+            "notice": notice,
+            "status": _optional(
+                api.whatsapp_status, request, default={"estado": "SERVICIO_APAGADO"}
+            ),
+            "team": board,
+            "reported_count": sum(1 for worker in board if worker["reporte_hoy"]),
+            "zones": zones,
+            "today": timezone.localdate(),
+            "view": view,
+            "all_messages": shown[:60],
+            "counts": {
+                "todos": len(messages),
+                "recibidos": sum(1 for m in messages if m["tipo"] in REPORT_FILTERS["recibidos"]),
+                "enviados": sum(1 for m in messages if m["tipo"] in REPORT_FILTERS["enviados"]),
+            },
+        },
+    )
+
+
 @login_required
 def report(request):
-    """Pestaña «Reporte».
+    """Pestaña «Reporte» del panel de operador.
 
     Trabajador: manda su reporte de hoy por WhatsApp y ve sus mensajes.
-    Jefe: ve quién ya reportó hoy, el estado de WhatsApp y el historial.
+    Jefe: ve el reporte de cada trabajador y le escribe sin salir de esta pestaña.
     """
     if request.h2o_user.get("rol") == "jefe":
-        api.record_view(request, "Reporte", "Consultó los reportes de sus trabajadores.")
-        summary = _optional(api.notifications_summary, request, default={}) or {}
-        reported = set(summary.get("trabajadores_con_reporte_hoy", []))
-        return render(
-            request,
-            "dashboard/report.html",
-            {
-                "boss_mode": True,
-                "summary": summary,
-                "status": _optional(
-                    api.whatsapp_status, request, default={"estado": "SERVICIO_APAGADO"}
-                ),
-                "report_board": [
-                    {**worker, "reporte_hoy": worker["id"] in reported}
-                    for worker in api.workers(request)
-                ],
-                "all_messages": (_optional(api.messages, request) or [])[:50],
-            },
-        )
+        return _boss_report(request)
     api.record_view(request, "Reporte", "Abrió la página para mandar su reporte de hoy.")
     return render(
         request,
         "dashboard/report.html",
         {"my_messages": (_optional(api.messages, request) or [])[:30]},
     )
+
+
+@boss_required
+def operator_whatsapp_qr(request):
+    return boss_whatsapp_qr(request)
 
 
 # ---------------------------------------------------------------- jefatura

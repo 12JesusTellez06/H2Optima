@@ -33,6 +33,7 @@ dashboard_patterns = (
         path("pronostico/", views.forecast, name="forecast"),
         path("metodologia/", views.methodology, name="methodology"),
         path("reporte/", views.report, name="report"),
+        path("reporte/whatsapp-qr.png", views.operator_whatsapp_qr, name="report_qr"),
     ],
     "dashboard",
 )

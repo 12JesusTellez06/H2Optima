@@ -24,7 +24,7 @@
         <div class="topbar-actions">
             {% if current_user.rol == "jefe" %}<a class="boss-link" href="{% url 'accounts:boss_dashboard' %}">Panel de jefe</a>{% endif %}
             <div class="status-chip status-ready"><i></i> WhatsApp</div>
-            <span class="operator-chip" title="{{ current_user.nombre_completo }}">{{ current_user.nombres|default:"Operador" }}</span>
+            <span class="operator-chip" title="{{ current_user.nombre_completo }}">{% if current_user.nombres %}{{ current_user.nombres }}{% elif current_user.rol == "jefe" %}Jefe{% else %}Operador{% endif %}</span>
             <form method="post" action="{% url 'accounts:logout' %}" class="logout-form">{% csrf_token %}<button type="submit">Salir</button></form>
         </div>
     </header>
@@ -33,27 +33,89 @@
         {% if boss_mode %}
         <section class="method-masthead report-masthead">
             <div class="page-shell">
-                <p class="eyebrow eyebrow-light">Reporte · Jefatura</p>
-                <h1>Los reportes de tus trabajadores, por WhatsApp.</h1>
-                <p>{% now "l j \d\e F \d\e Y" %} · {{ summary.reportes_hoy|default:0 }} de {{ report_board|length }} trabajadores ya enviaron su reporte de hoy.</p>
+                <p class="eyebrow eyebrow-light">Reporte · Panel de operador</p>
+                <h1>Reportes y mensajes de tu equipo.</h1>
+                <p>{% now "l j \d\e F \d\e Y" %}</p>
+                <div class="rp-stats">
+                    <article><span>Reportes de hoy</span><strong>{{ reported_count }}<small>/{{ team|length }}</small></strong></article>
+                    <article><span>WhatsApp</span><strong class="{% if status.estado == 'WORKING' %}rp-ok{% else %}rp-warn{% endif %}">{% if status.estado == "WORKING" %}Conectado{% elif status.estado == "SIMULADO" %}Simulado{% else %}Sin vincular{% endif %}</strong>{% if status.numero %}<small>+{{ status.numero }}</small>{% endif %}</article>
+                    <article><span>Mensajes</span><strong>{{ counts.todos }}</strong><small>{{ counts.recibidos }} recibidos · {{ counts.enviados }} enviados</small></article>
+                </div>
             </div>
         </section>
 
-        <section class="page-shell report-section report-page">
-            <div class="section-intro">
-                <div><p class="eyebrow">WhatsApp</p><h2>¿Quién ya envió su reporte de hoy?</h2></div>
-                <p>Conexión: {% if status.estado == "WORKING" %}<strong class="report-dot">conectado{% if status.numero %} (+{{ status.numero }}){% endif %}</strong>{% else %}<strong>{{ status.estado }}</strong> — vincúlalo en el panel de WhatsApp{% endif %}. Para avisar la zona del día o mandar un mensaje, abre al trabajador desde Personal.</p>
-            </div>
-            <div class="panel report-board-panel">
-                <div class="wa-board">{% for worker in report_board %}<article><div><strong>{{ worker.nombre_completo }}</strong><small>{{ worker.zona.nombre|default:"Sin región" }}{% if worker.whatsapp %} · +{{ worker.whatsapp }}{% endif %}</small></div>{% if worker.reporte_hoy %}<span class="wa-chip ok">Enviado</span>{% else %}<a class="wa-chip wait" href="{% url 'accounts:boss_worker_detail' worker.id %}#mensaje">Pendiente</a>{% endif %}</article>{% empty %}<div class="empty-activity">No hay trabajadores registrados.</div>{% endfor %}</div>
-                <div class="report-actions"><a class="primary-button whatsapp-button" href="{% url 'accounts:boss_whatsapp' %}"><span>Abrir panel de WhatsApp</span><b>✆</b></a><a class="history-action" href="{% url 'accounts:boss_workers' %}">Mandar mensaje a un trabajador</a></div>
+        <section class="page-shell report-page rp-wrap">
+            {% if notice and not notice.worker_id %}<div class="wa-notice {% if notice.ok %}ok{% else %}error{% endif %}" role="status">{{ notice.text }}</div>{% endif %}
+
+            {% if status.estado != "WORKING" and status.estado != "SIMULADO" %}
+            <article class="panel rp-connect">
+                <div><p class="eyebrow">WhatsApp</p><h2>Vincula el celular para enviar y recibir</h2>
+                    <p>{% if status.estado == "SCAN_QR_CODE" %}Abre WhatsApp → ⋮ → Dispositivos vinculados → Vincular un dispositivo y escanea el código.{% elif status.estado == "WAHA_APAGADO" or status.estado == "SERVICIO_APAGADO" %}El contenedor de WhatsApp no responde: revisa en Docker Desktop que <b>waha</b> y <b>ms-notificaciones</b> estén encendidos.{% else %}Genera el código QR y escanéalo con el celular de jefatura.{% endif %}</p>
+                    {% if status.estado != "SCAN_QR_CODE" %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="start_session"><button class="primary-button whatsapp-button" type="submit"><span>Mostrar código QR</span><b>✆</b></button></form>{% endif %}
+                </div>
+                {% if status.estado == "SCAN_QR_CODE" %}<img id="rp-qr" src="{% url 'dashboard:report_qr' %}" alt="Código QR de WhatsApp" width="220" height="220">{% endif %}
+            </article>
+            {% endif %}
+
+            <div class="section-intro rp-intro"><div><p class="eyebrow">Equipo</p><h2>¿Quién ya reportó hoy?</h2></div><p>Escríbele a cada trabajador o avísale qué zona le toca, sin salir de esta pestaña. El mensaje llega a su WhatsApp registrado.</p></div>
+
+            <div class="rp-team">
+                {% for worker in team %}
+                <article class="rp-card {% if worker.reporte_hoy %}is-done{% endif %}" id="trabajador-{{ worker.id }}">
+                    <header>
+                        <span class="rp-avatar">{{ worker.nombres|slice:":1" }}{{ worker.apellidos|slice:":1" }}</span>
+                        <div><strong>{{ worker.nombre_completo }}</strong><small>📍 {{ worker.zona.nombre|default:"Sin región" }} · {% if worker.whatsapp %}✆ +{{ worker.whatsapp }}{% else %}<em>sin WhatsApp</em>{% endif %}</small></div>
+                        {% if worker.reporte_hoy %}<span class="wa-chip ok">Reportó {{ worker.reporte_hoy.creado|time:"H:i" }}</span>{% else %}<span class="wa-chip wait">Pendiente</span>{% endif %}
+                    </header>
+                    {% if worker.ultimo_mensaje %}<p class="rp-last">Último mensaje: <b>{% if worker.ultimo_mensaje.tipo == "reporte_diario" %}Reporte de hoy{% elif worker.ultimo_mensaje.tipo == "zona_del_dia" %}Zona del día{% else %}Mensaje{% endif %}</b> · {% if worker.ultimo_mensaje.remitente.id == worker.id %}de {{ worker.nombres }}{% else %}para {{ worker.nombres }}{% endif %} · {{ worker.ultimo_mensaje.creado|date:"d M H:i" }}</p>{% else %}<p class="rp-last">Sin mensajes todavía.</p>{% endif %}
+                    {% if notice and notice.worker_id == worker.id %}<div class="wa-notice {% if notice.ok %}ok{% else %}error{% endif %}" role="status">{{ notice.text }}</div>{% endif %}
+
+                    <details class="rp-action" {% if notice and notice.worker_id == worker.id and not notice.ok %}open{% endif %}>
+                        <summary>✉ Mandar mensaje</summary>
+                        <form method="post" action="{% url 'dashboard:report' %}#trabajador-{{ worker.id }}">{% csrf_token %}
+                            <input type="hidden" name="action" value="send_message"><input type="hidden" name="trabajador" value="{{ worker.id }}">
+                            <label>Para (WhatsApp)<input name="whatsapp" value="{{ worker.whatsapp }}" placeholder="353 123 4567" inputmode="tel" required></label>
+                            <label>Mensaje<textarea name="text" rows="3" maxlength="1000" placeholder="Escribe el mensaje para {{ worker.nombres|default:'el trabajador' }}…" required></textarea></label>
+                            <button class="primary-button whatsapp-button" type="submit"><span>Enviar a {{ worker.nombres|default:"trabajador" }}</span><b>✆</b></button>
+                        </form>
+                    </details>
+                    <details class="rp-action">
+                        <summary>📍 Avisar zona del día</summary>
+                        <form method="post" action="{% url 'dashboard:report' %}#trabajador-{{ worker.id }}">{% csrf_token %}
+                            <input type="hidden" name="action" value="send_zone"><input type="hidden" name="trabajador" value="{{ worker.id }}">
+                            <div class="rp-row">
+                                <label>Zona<select name="zone">{% for zone in zones %}<option value="{{ zone.codigo }}" {% if zone.codigo == worker.zona.codigo %}selected{% endif %}>{{ zone.nombre }}</option>{% endfor %}</select></label>
+                                <label>Día<input type="date" name="day" value="{{ today|date:'Y-m-d' }}" required></label>
+                            </div>
+                            <label>Indicaciones (opcional)<textarea name="note" rows="2" maxlength="500"></textarea></label>
+                            <label class="rp-check"><input type="checkbox" name="update_region" checked> Asignar también como su región</label>
+                            <button class="primary-button whatsapp-button" type="submit"><span>Enviar zona</span><b>📍</b></button>
+                        </form>
+                    </details>
+                </article>
+                {% empty %}
+                <div class="panel empty-activity">No hay trabajadores registrados.</div>
+                {% endfor %}
             </div>
         </section>
 
-        <section class="page-shell report-history">
-            <div class="section-intro"><div><p class="eyebrow">Historial</p><h2>Mensajes de WhatsApp</h2></div><p>Reportes recibidos y avisos enviados a los trabajadores.</p></div>
+        <section class="page-shell report-history" id="historial">
+            <div class="section-intro"><div><p class="eyebrow">Historial</p><h2>Mensajes de WhatsApp</h2></div>
+                <nav class="rp-tabs" aria-label="Filtrar mensajes">
+                    <a class="{% if view == 'todos' %}active{% endif %}" href="?ver=todos#historial">Todos <b>{{ counts.todos }}</b></a>
+                    <a class="{% if view == 'recibidos' %}active{% endif %}" href="?ver=recibidos#historial">Reportes recibidos <b>{{ counts.recibidos }}</b></a>
+                    <a class="{% if view == 'enviados' %}active{% endif %}" href="?ver=enviados#historial">Enviados por mí <b>{{ counts.enviados }}</b></a>
+                </nav>
+            </div>
             <div class="panel">{% include "accounts/partials/message_list.html" with messages=all_messages %}</div>
         </section>
+        {% if status.estado == "SCAN_QR_CODE" or status.estado == "STARTING" %}
+        <script>
+            const rpQr = document.querySelector("#rp-qr");
+            let rpTicks = 0;
+            setInterval(() => { rpTicks += 1; if (rpQr) rpQr.src = "{% url 'dashboard:report_qr' %}?t=" + Date.now(); if (rpTicks % 3 === 0) window.location.reload(); }, 5000);
+        </script>
+        {% endif %}
         {% else %}
         <section class="method-masthead report-masthead">
             <div class="page-shell">

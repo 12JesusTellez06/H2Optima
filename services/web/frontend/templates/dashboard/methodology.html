@@ -22,7 +22,7 @@
         <div class="topbar-actions">
             {% if current_user.rol == "jefe" %}<a class="boss-link" href="{% url 'accounts:boss_dashboard' %}">Panel de jefe</a>{% endif %}
             <div class="status-chip status-ready"><i></i> Proceso documentado</div>
-            <span class="operator-chip" title="{{ current_user.nombre_completo }}">{{ current_user.nombres|default:"Operador" }}</span>
+            <span class="operator-chip" title="{{ current_user.nombre_completo }}">{% if current_user.nombres %}{{ current_user.nombres }}{% elif current_user.rol == "jefe" %}Jefe{% else %}Operador{% endif %}</span>
             <form method="post" action="{% url 'accounts:logout' %}" class="logout-form">{% csrf_token %}<button type="submit">Salir</button></form>
         </div>
     </header>

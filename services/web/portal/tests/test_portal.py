@@ -453,9 +453,11 @@ class WhatsAppPortalTests(SimpleTestCase):
             report = self.client.get("/reporte/")
         self.assertContains(page, 'href="/reporte/">Reporte</a>')
         self.assertNotContains(page, "Enviar reporte de hoy")
-        self.assertContains(report, "Los reportes de tus trabajadores")
-        self.assertContains(report, "Enviado")
-        self.assertContains(report, "Abrir panel de WhatsApp")
+        self.assertContains(report, "Reportes y mensajes de tu equipo")
+        self.assertContains(report, "Carlos Téllez Ruiz")
+        self.assertContains(report, "Mandar mensaje")
+        self.assertContains(report, "Avisar zona del día")
+        self.assertNotContains(report, "/cuenta/jefatura/personal/")
 
     def test_boss_sends_zone_of_the_day_and_updates_region(self):
         services = FakeServices(user=BOSS)
@@ -528,3 +530,33 @@ class WhatsAppPortalTests(SimpleTestCase):
             services.calls,
         )
         self.assertContains(failed, "escanea el QR")
+
+    def test_boss_writes_from_the_operator_report_tab_without_leaving_it(self):
+        services = FakeServices(user=BOSS)
+        self.sign_in(services, "jefe")
+        with patch("portal.api.requests.request", side_effect=services):
+            sent = self.client.post(
+                "/reporte/",
+                {
+                    "action": "send_message",
+                    "trabajador": "7",
+                    "whatsapp": "353 111 2233",
+                    "text": "Junta a las 8",
+                },
+            )
+            zone = self.client.post(
+                "/reporte/",
+                {
+                    "action": "send_zone",
+                    "trabajador": "7",
+                    "zone": "JIQ-PAL",
+                    "day": "2026-12-09",
+                    "note": "",
+                },
+            )
+            history = self.client.get("/reporte/?ver=recibidos")
+        self.assertEqual(sent.status_code, 200)
+        self.assertContains(sent, "Mensaje enviado por WhatsApp a +523531112233")
+        self.assertContains(zone, "Mensaje enviado por WhatsApp a Carlos")
+        self.assertContains(history, 'class="active" href="?ver=recibidos#historial"')
+        self.assertContains(history, "<b>Para</b> José Téllez")
