@@ -34,7 +34,7 @@ archivos generados por el editor.
 Ejecuta las pruebas del microservicio que modificaste (no necesitan Docker):
 
 ```powershell
-cd services\ms-pronosticos          # o ms-usuarios, ms-zonas, web
+cd services\ms-pronosticos          # o ms-usuarios, ms-zonas, ms-notificaciones, web
 python manage.py test --settings=config.settings_test
 
 cd services\ms-ia
@@ -45,7 +45,7 @@ Y comprueba que todo el sistema arranca junto:
 
 ```powershell
 docker compose up -d --build
-docker compose ps                    # los 7 contenedores deben estar "healthy"
+docker compose ps                    # los 9 contenedores deben estar "healthy"
 ```
 
 ## Reglas de los microservicios

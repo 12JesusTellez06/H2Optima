@@ -5,9 +5,12 @@
 #                   ├── /api/usuarios/    ──► ms-usuarios    (cuentas, roles, JWT, bitácora)
 #                   ├── /api/zonas/       ──► ms-zonas       (colonias, telemetría, clima)
 #                   ├── /api/pronosticos/ ──► ms-pronosticos (orquesta y guarda pronósticos)
+#                   ├── /api/notificaciones/ ► ms-notificaciones (WhatsApp) ──► waha
 #                   └── /api/ia/          ──► ms-ia          (modelo XGBoost, FastAPI)
 #
-#   postgres: una base de datos por microservicio (h2o_usuarios, h2o_zonas, h2o_pronosticos)
+#   postgres: una base de datos por microservicio
+#             (h2o_usuarios, h2o_zonas, h2o_pronosticos, h2o_notificaciones)
+#   waha:     WhatsApp HTTP API (devlikeapro/waha); se vincula con un QR desde el panel del jefe
 #
 # Iniciar:   docker compose up -d --build
 # Estado:    docker compose ps
@@ -29,6 +32,7 @@ x-django-env: &django-env
   USUARIOS_URL: http://ms-usuarios:8000
   ZONAS_URL: http://ms-zonas:8000
   PRONOSTICOS_URL: http://ms-pronosticos:8000
+  NOTIFICACIONES_URL: http://ms-notificaciones:8000
   IA_URL: http://ms-ia:8000
 
 services:
@@ -101,6 +105,41 @@ services:
       ms-ia:
         condition: service_healthy
 
+  waha:
+    # WhatsApp HTTP API: abre WhatsApp Web con el celular vinculado por QR.
+    image: devlikeapro/waha:latest
+    restart: unless-stopped
+    environment:
+      WAHA_API_KEY: ${WAHA_API_KEY:?Define WAHA_API_KEY en .env}
+      WAHA_DASHBOARD_USERNAME: admin
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD:?Define WAHA_DASHBOARD_PASSWORD en .env}
+      WHATSAPP_SWAGGER_USERNAME: admin
+      WHATSAPP_SWAGGER_PASSWORD: ${WAHA_DASHBOARD_PASSWORD}
+      WHATSAPP_DEFAULT_ENGINE: WEBJS
+      TZ: ${TIME_ZONE:-America/Mexico_City}
+    ports:
+      # Panel propio de WAHA (opcional): http://localhost:3001/dashboard
+      - "127.0.0.1:${WAHA_PUERTO:-3001}:3000"
+    volumes:
+      # Conserva la vinculación del celular aunque se reinicie el contenedor.
+      - h2optima_waha_sessions:/app/.sessions
+
+  ms-notificaciones:
+    build: ./services/ms-notificaciones
+    restart: unless-stopped
+    environment:
+      <<: *django-env
+      DB_NAME: h2o_notificaciones
+      NOTIF_MODO: ${NOTIF_MODO:-waha}
+      WAHA_URL: ${WAHA_URL:-http://waha:3000}
+      WAHA_API_KEY: ${WAHA_API_KEY:?Define WAHA_API_KEY en .env}
+      WAHA_SESSION: ${WAHA_SESSION:-default}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      waha:
+        condition: service_started
+
   web:
     build: ./services/web
     restart: unless-stopped
@@ -113,6 +152,8 @@ services:
       ms-zonas:
         condition: service_healthy
       ms-pronosticos:
+        condition: service_healthy
+      ms-notificaciones:
         condition: service_healthy
 
   gateway:
@@ -134,6 +175,8 @@ services:
         condition: service_healthy
       ms-ia:
         condition: service_healthy
+      ms-notificaciones:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/gateway/health || exit 1"]
       interval: 10s
@@ -143,3 +186,5 @@ services:
 volumes:
   h2optima_ms_pgdata:
     name: h2optima_ms_pgdata
+  h2optima_waha_sessions:
+    name: h2optima_waha_sessions

@@ -53,11 +53,26 @@ FORECAST = {
 }
 
 
+MESSAGE = {
+    "id": 3,
+    "tipo": "reporte_diario",
+    "tipo_display": "Reporte de hoy (trabajador → jefe)",
+    "remitente": {"id": 7, "nombre_completo": "Carlos Téllez Ruiz"},
+    "destinatario": {"id": 1, "nombre_completo": "José Téllez", "whatsapp": "52353"},
+    "texto": "💧 *H2Optima · Reporte de hoy*",
+    "estado": "simulado",
+    "estado_display": "Simulado",
+    "error": "",
+    "creado": "2026-12-08T18:00:00-06:00",
+}
+
+
 class FakeResponse:
     def __init__(self, status_code, data):
         self.status_code = status_code
         self._data = data
         self.text = json.dumps(data)
+        self.content = data.encode() if isinstance(data, str) else self.text.encode()
 
     def json(self):
         return self._data
@@ -155,6 +170,36 @@ class FakeServices:
                 {"disponible": True, "metricas_prueba": {"R2": 0.95}},
             ),
             ("POST", "/api/pronosticos/demanda/"): lambda: self.forecast(json),
+            ("PATCH", "/api/usuarios/trabajadores/7/"): (200, dict(WORKER)),
+            ("PATCH", "/api/usuarios/auth/me/"): (200, {**self.user, "whatsapp": "523539998877"}),
+            ("GET", "/api/notificaciones/reporte-diario/vista-previa/"): (
+                200,
+                {
+                    "texto": "💧 *H2Optima · Reporte de hoy*",
+                    "pronosticos_hoy": 2,
+                    "jefe": {"id": 1, "nombre_completo": "José Téllez", "whatsapp": "52353"},
+                },
+            ),
+            ("POST", "/api/notificaciones/reporte-diario/"): (201, {"mensaje": MESSAGE}),
+            ("POST", "/api/notificaciones/zona-del-dia/"): (
+                201,
+                {"mensaje": {**MESSAGE, "estado": "enviado"}},
+            ),
+            ("GET", "/api/notificaciones/mensajes/"): (200, [MESSAGE]),
+            ("GET", "/api/notificaciones/resumen/"): (
+                200,
+                {
+                    "mensajes_hoy": 3,
+                    "reportes_hoy": 1,
+                    "trabajadores_con_reporte_hoy": [7],
+                    "ultimos_7_dias": 9,
+                },
+            ),
+            ("GET", "/api/notificaciones/whatsapp/estado/"): (
+                200,
+                {"estado": "SCAN_QR_CODE", "numero": None},
+            ),
+            ("GET", "/api/notificaciones/whatsapp/qr/"): (200, "PNG"),
         }
         route = routes.get((method, path), (404, {"detalle": f"Ruta simulada inexistente {path}"}))
         status, data = route() if callable(route) else route
@@ -337,3 +382,88 @@ class PortalTests(SimpleTestCase):
         with patch("portal.api.requests.request", side_effect=services):
             self.client.post("/cuenta/cerrar-sesion/")
         self.assertEqual(self.client.get("/pronostico/").status_code, 302)
+
+
+@override_settings(
+    USUARIOS_URL="http://ms-usuarios:8000",
+    ZONAS_URL="http://ms-zonas:8000",
+    PRONOSTICOS_URL="http://ms-pronosticos:8000",
+    NOTIFICACIONES_URL="http://ms-notificaciones:8000",
+)
+class WhatsAppPortalTests(SimpleTestCase):
+    sign_in = PortalTests.sign_in
+
+    def test_worker_sees_daily_report_section_and_sends_it(self):
+        services = FakeServices()
+        self.sign_in(services)
+        with patch("portal.api.requests.request", side_effect=services):
+            page = self.client.get("/pronostico/")
+            preview = self.client.get("/portal-api/reporte/vista-previa/")
+            sent = self.client.post(
+                "/portal-api/reporte/", {"comentario": "Todo bien"}, content_type="application/json"
+            )
+        self.assertContains(page, "Enviar reporte de hoy")
+        self.assertEqual(preview.json()["pronosticos_hoy"], 2)
+        self.assertEqual(sent.json()["mensaje"]["estado"], "simulado")
+        self.assertIn(
+            (
+                "POST",
+                "http://ms-notificaciones:8000/api/notificaciones/reporte-diario/",
+                {"comentario": "Todo bien"},
+            ),
+            services.calls,
+        )
+
+    def test_boss_does_not_see_report_section(self):
+        services = FakeServices(user=BOSS)
+        self.sign_in(services, "jefe")
+        with patch("portal.api.requests.request", side_effect=services):
+            page = self.client.get("/pronostico/")
+        self.assertNotContains(page, "Enviar reporte de hoy")
+
+    def test_boss_sends_zone_of_the_day_and_updates_region(self):
+        services = FakeServices(user=BOSS)
+        self.sign_in(services, "jefe")
+        with patch("portal.api.requests.request", side_effect=services):
+            detail = self.client.get("/cuenta/jefatura/personal/7/")
+            sent = self.client.post(
+                "/cuenta/jefatura/personal/7/",
+                {
+                    "action": "send_zone",
+                    "zone": "JIQ-PAL",
+                    "day": "2026-12-09",
+                    "note": "Revisa el tanque",
+                    "update_region": "on",
+                },
+            )
+        self.assertContains(detail, "Zona que le toca hoy")
+        self.assertContains(sent, "Mensaje enviado por WhatsApp a Carlos Téllez Ruiz")
+        patch_call = next(call for call in services.calls if call[0] == "PATCH")
+        self.assertEqual(patch_call[2]["zona"], "JIQ-PAL")
+        zone_call = next(call for call in services.calls if call[1].endswith("/zona-del-dia/"))
+        self.assertEqual(
+            zone_call[2],
+            {"trabajador": 7, "zona": "JIQ-PAL", "fecha": "2026-12-09", "nota": "Revisa el tanque"},
+        )
+
+    def test_boss_whatsapp_page_shows_qr_and_report_board(self):
+        services = FakeServices(user=BOSS)
+        self.sign_in(services, "jefe")
+        with patch("portal.api.requests.request", side_effect=services):
+            page = self.client.get("/cuenta/jefatura/whatsapp/")
+            qr = self.client.get("/cuenta/jefatura/whatsapp/qr.png")
+            saved = self.client.post(
+                "/cuenta/jefatura/whatsapp/", {"action": "save_number", "whatsapp": "353 999 8877"}
+            )
+        self.assertContains(page, "Escanear QR")
+        self.assertContains(page, "Carlos Téllez Ruiz")
+        self.assertContains(page, "Enviado")
+        self.assertEqual(qr["Content-Type"], "image/png")
+        self.assertContains(saved, "Tu número quedó guardado")
+
+    def test_workers_table_marks_todays_report(self):
+        services = FakeServices(user=BOSS)
+        self.sign_in(services, "jefe")
+        with patch("portal.api.requests.request", side_effect=services):
+            page = self.client.get("/cuenta/jefatura/personal/")
+        self.assertContains(page, "Reporte de hoy enviado")

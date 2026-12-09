@@ -69,7 +69,7 @@ class DatabaseJWTAuthentication(BaseAuthentication):
             raise exceptions.AuthenticationFailed("Token inválido o expirado.") from error
         user = (
             get_user_model()
-            .objects.select_related("operator_profile")
+            .objects.select_related("operator_profile", "whatsapp_contact")
             .filter(pk=claims["sub"], is_active=True)
             .first()
         )

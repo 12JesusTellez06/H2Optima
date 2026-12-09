@@ -56,6 +56,7 @@ SERVICES = {
     "ms-usuarios": lambda: settings.USUARIOS_URL,
     "ms-zonas": lambda: settings.ZONAS_URL,
     "ms-pronosticos": lambda: settings.PRONOSTICOS_URL,
+    "ms-notificaciones": lambda: settings.NOTIFICACIONES_URL,
 }
 
 
@@ -64,8 +65,11 @@ def client_ip(request):
     return forwarded.split(",")[0].strip() if forwarded else request.META.get("REMOTE_ADDR", "")
 
 
-def call(service, method, path, *, request=None, token=None, **kwargs):
-    """Llama a un microservicio y devuelve su JSON (o lanza una excepción clara)."""
+def call(service, method, path, *, request=None, token=None, raw=False, **kwargs):
+    """Llama a un microservicio y devuelve su JSON (o lanza una excepción clara).
+
+    Con raw=True devuelve los bytes de la respuesta (por ejemplo, la imagen del QR).
+    """
     headers = {}
     token = token or (request.session.get("token") if request is not None else None)
     if token:
@@ -80,8 +84,10 @@ def call(service, method, path, *, request=None, token=None, **kwargs):
     except requests.RequestException as error:
         logger.warning("%s no respondió (%s): %s", service, url, error)
         raise ServiceUnavailable(service) from error
-    if response.status_code in (502, 503, 504):
+    if response.status_code in (503, 504):
         raise ServiceUnavailable(service)
+    if raw and response.status_code < 400:
+        return response.content
     try:
         data = response.json()
     except ValueError:
@@ -236,4 +242,88 @@ def forecasts(request, *, scope=None, user_id=None):
         params["usuario"] = user_id
     return with_dates(
         call("ms-pronosticos", "GET", "/api/pronosticos/registros/", request=request, params=params)
+    )
+
+
+# ---------------------------------------------------------------- ms-usuarios (WhatsApp propio)
+
+
+def update_my_whatsapp(request, number):
+    return call(
+        "ms-usuarios", "PATCH", "/api/usuarios/auth/me/", request=request, json={"whatsapp": number}
+    )
+
+
+# ---------------------------------------------------------------- ms-notificaciones
+
+
+def report_preview(request):
+    return call(
+        "ms-notificaciones",
+        "GET",
+        "/api/notificaciones/reporte-diario/vista-previa/",
+        request=request,
+    )
+
+
+def send_zone_of_the_day(request, payload):
+    return with_dates(
+        call(
+            "ms-notificaciones",
+            "POST",
+            "/api/notificaciones/zona-del-dia/",
+            request=request,
+            json=payload,
+        )
+    )
+
+
+def messages(request, user_id=None, scope=None):
+    params = {}
+    if user_id:
+        params["usuario"] = user_id
+    if scope:
+        params["alcance"] = scope
+    return with_dates(
+        call(
+            "ms-notificaciones",
+            "GET",
+            "/api/notificaciones/mensajes/",
+            request=request,
+            params=params,
+        )
+    )
+
+
+def notifications_summary(request):
+    return call("ms-notificaciones", "GET", "/api/notificaciones/resumen/", request=request)
+
+
+def whatsapp_status(request):
+    return call("ms-notificaciones", "GET", "/api/notificaciones/whatsapp/estado/", request=request)
+
+
+def whatsapp_start(request):
+    return call(
+        "ms-notificaciones",
+        "POST",
+        "/api/notificaciones/whatsapp/iniciar/",
+        request=request,
+        json={},
+    )
+
+
+def whatsapp_logout(request):
+    return call(
+        "ms-notificaciones",
+        "POST",
+        "/api/notificaciones/whatsapp/cerrar/",
+        request=request,
+        json={},
+    )
+
+
+def whatsapp_qr(request):
+    return call(
+        "ms-notificaciones", "GET", "/api/notificaciones/whatsapp/qr/", request=request, raw=True
     )

@@ -223,6 +223,16 @@ class ForecastListView(APIView):
         return Response([serialize_forecast(item) for item in forecasts[:500]])
 
 
+class MyForecastsView(APIView):
+    """Pronósticos del propio usuario (para su reporte diario): ?alcance=hoy."""
+
+    def get(self, request):
+        forecasts = DemandForecast.objects.filter(created_by_id=request.user.id)
+        if request.query_params.get("alcance") == "hoy":
+            forecasts = forecasts.filter(created_at__date=timezone.localdate())
+        return Response([serialize_forecast(item) for item in forecasts[:200]])
+
+
 class ForecastDetailView(APIView):
     def get(self, request, pk):
         forecast = DemandForecast.objects.filter(pk=pk).first()

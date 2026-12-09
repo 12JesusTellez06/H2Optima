@@ -1,0 +1,219 @@
+from datetime import date, timedelta
+from unittest.mock import MagicMock, patch
+
+import requests
+from django.test import override_settings
+from django.utils import timezone
+from rest_framework.test import APITestCase
+
+from notificaciones import clients, texts
+from notificaciones.models import Message
+
+from .tokens import make_token
+
+WORKER = {
+    "id": 7,
+    "nombres": "Diego",
+    "nombre_completo": "Diego Lomelí Contreras",
+    "zona": {"codigo": "JIQ-CEN", "nombre": "Centro"},
+    "whatsapp": "523531112233",
+}
+BOSS = {"id": 1, "nombre_completo": "José de Jesús Téllez Olloqui", "whatsapp": "523539998877"}
+TOMORROW = (timezone.localdate() + timedelta(days=1)).isoformat()
+FORECASTS = [
+    {
+        "id": 12,
+        "zona": {"nombre": "Centro"},
+        "fecha_objetivo": TOMORROW,
+        "demanda_m3": 1496.6,
+        "presion": "media",
+        "modo": "automatico",
+    },
+    {
+        "id": 13,
+        "zona": {"nombre": "Centro"},
+        "fecha_objetivo": TOMORROW,
+        "demanda_m3": 1320.0,
+        "presion": "normal",
+        "modo": "manual",
+    },
+]
+
+
+def response(status_code, data):
+    mock = MagicMock(status_code=status_code, ok=status_code < 400, content=b"x")
+    mock.json.return_value = data
+    mock.text = str(data)
+    return mock
+
+
+class TextTests(APITestCase):
+    def test_daily_report_lists_folios_and_total(self):
+        text = texts.daily_report(
+            worker=WORKER,
+            forecasts=FORECASTS,
+            today=date(2026, 12, 8),
+            comment="Fuga en calle Hidalgo",
+        )
+        self.assertIn("Reporte de hoy", text)
+        self.assertIn("Diego Lomelí Contreras", text)
+        self.assertIn("Martes 8 de diciembre de 2026", text)
+        self.assertIn("Folio #12", text)
+        self.assertIn("2,817 m³", text)
+        self.assertIn("Fuga en calle Hidalgo", text)
+
+    def test_zone_message_greets_worker_by_first_name(self):
+        text = texts.zone_of_the_day(
+            worker=WORKER,
+            zone={"codigo": "JIQ-PAL", "nombre": "Las Palmas"},
+            boss_name="José",
+            day=date(2026, 12, 9),
+            note="Revisa el tanque",
+        )
+        self.assertIn("Hola Diego", text)
+        self.assertIn("*Las Palmas* (JIQ-PAL)", text)
+        self.assertIn("miércoles 9 de diciembre", text)
+
+
+@patch("notificaciones.clients.record_activity")
+@patch("notificaciones.clients.my_forecasts_today", return_value=FORECASTS)
+@patch("notificaciones.clients.me", return_value=WORKER)
+class DailyReportTests(APITestCase):
+    def setUp(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {make_token(user_id=7)}")
+
+    @patch("notificaciones.clients.my_boss", return_value=BOSS)
+    def test_preview_does_not_send(self, boss, me, forecasts, activity):
+        result = self.client.get("/api/notificaciones/reporte-diario/vista-previa/")
+        self.assertEqual(result.data["pronosticos_hoy"], 2)
+        self.assertEqual(result.data["jefe"]["id"], 1)
+        self.assertEqual(Message.objects.count(), 0)
+
+    @patch("notificaciones.clients.my_boss", return_value=BOSS)
+    def test_report_is_simulated_without_whatsapp(self, boss, me, forecasts, activity):
+        result = self.client.post(
+            "/api/notificaciones/reporte-diario/", {"comentario": "Todo bien"}, format="json"
+        )
+        self.assertEqual(result.status_code, 201, result.content)
+        message = Message.objects.get()
+        self.assertEqual(message.status, "simulado")
+        self.assertEqual(message.phone, "523539998877")
+        self.assertIn("Todo bien", message.text)
+        self.assertIn("Envió su reporte de hoy", activity.call_args.kwargs["description"])
+
+    @override_settings(NOTIF_MODO="waha", WAHA_API_KEY="clave")
+    @patch(
+        "notificaciones.waha.requests.post",
+        return_value=response(201, {"id": "true_521353@c.us_ABC"}),
+    )
+    @patch(
+        "notificaciones.waha.requests.get",
+        return_value=response(200, {"numberExists": True, "chatId": "5213539998877@c.us"}),
+    )
+    @patch("notificaciones.clients.my_boss", return_value=BOSS)
+    def test_report_is_sent_with_waha(self, boss, get, post, me, forecasts, activity):
+        result = self.client.post("/api/notificaciones/reporte-diario/", {}, format="json")
+        self.assertEqual(result.status_code, 201, result.content)
+        sent = post.call_args.kwargs
+        self.assertEqual(sent["json"]["chatId"], "5213539998877@c.us")
+        self.assertEqual(sent["headers"]["X-Api-Key"], "clave")
+        self.assertEqual(Message.objects.get().status, "enviado")
+
+    @override_settings(NOTIF_MODO="waha")
+    @patch("notificaciones.waha.requests.get", side_effect=requests.ConnectionError("apagado"))
+    @patch("notificaciones.clients.my_boss", return_value=BOSS)
+    def test_failure_is_saved_when_waha_is_off(self, boss, get, me, forecasts, activity):
+        result = self.client.post("/api/notificaciones/reporte-diario/", {}, format="json")
+        self.assertEqual(result.status_code, 502)
+        self.assertIn("waha", result.data["detalle"])
+        self.assertEqual(Message.objects.get().status, "fallido")
+        self.assertFalse(activity.call_args.kwargs["successful"])
+
+    @patch(
+        "notificaciones.clients.my_boss",
+        side_effect=clients.ServiceError(
+            404, {"detalle": "Ningún jefe ha registrado su WhatsApp todavía."}
+        ),
+    )
+    def test_without_boss_whatsapp_returns_409(self, boss, me, forecasts, activity):
+        result = self.client.post("/api/notificaciones/reporte-diario/", {}, format="json")
+        self.assertEqual(result.status_code, 409)
+        self.assertEqual(Message.objects.count(), 0)
+
+
+@patch("notificaciones.clients.record_activity")
+class ZoneOfTheDayTests(APITestCase):
+    def use(self, **kwargs):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {make_token(**kwargs)}")
+
+    def test_only_boss_can_assign(self, activity):
+        self.use(user_id=7)
+        result = self.client.post(
+            "/api/notificaciones/zona-del-dia/", {"trabajador": 7, "zona": "JIQ-PAL"}, format="json"
+        )
+        self.assertEqual(result.status_code, 403)
+
+    @patch(
+        "notificaciones.clients.zone", return_value={"codigo": "JIQ-PAL", "nombre": "Las Palmas"}
+    )
+    @patch("notificaciones.clients.worker", return_value=WORKER)
+    def test_boss_sends_zone_to_worker(self, worker, zone, activity):
+        self.use(user_id=1, role="jefe", zone=None, name="José Téllez")
+        result = self.client.post(
+            "/api/notificaciones/zona-del-dia/",
+            {"trabajador": 7, "zona": "JIQ-PAL", "nota": "Lleva bitácora"},
+            format="json",
+        )
+        self.assertEqual(result.status_code, 201, result.content)
+        message = Message.objects.get()
+        self.assertEqual((message.recipient_id, message.zone_name), (7, "Las Palmas"))
+        self.assertIn("— José Téllez, Jefatura", message.text)
+
+    @patch(
+        "notificaciones.clients.zone", return_value={"codigo": "JIQ-PAL", "nombre": "Las Palmas"}
+    )
+    @patch("notificaciones.clients.worker", return_value={**WORKER, "whatsapp": ""})
+    def test_worker_without_whatsapp(self, worker, zone, activity):
+        self.use(user_id=1, role="jefe", zone=None)
+        result = self.client.post(
+            "/api/notificaciones/zona-del-dia/", {"trabajador": 7, "zona": "JIQ-PAL"}, format="json"
+        )
+        self.assertEqual(result.status_code, 409)
+
+
+class HistoryAndSessionTests(APITestCase):
+    def setUp(self):
+        for sender, recipient in ((7, 1), (1, 7), (8, 1)):
+            Message.objects.create(
+                kind="reporte_diario",
+                sender_id=sender,
+                sender_name="x",
+                sender_role="trabajador",
+                recipient_id=recipient,
+                recipient_name="y",
+                phone="52",
+                text="t",
+                status="enviado",
+            )
+
+    def test_worker_sees_only_his_messages_and_boss_sees_all(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {make_token(user_id=7)}")
+        self.assertEqual(len(self.client.get("/api/notificaciones/mensajes/?usuario=8").data), 2)
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {make_token(user_id=1, role='jefe', zone=None)}"
+        )
+        self.assertEqual(len(self.client.get("/api/notificaciones/mensajes/").data), 3)
+        self.assertEqual(
+            self.client.get("/api/notificaciones/resumen/").data["trabajadores_con_reporte_hoy"],
+            [1, 7, 8],
+        )
+
+    @override_settings(NOTIF_MODO="waha")
+    @patch("notificaciones.waha.requests.get", return_value=response(404, {}))
+    def test_status_without_session(self, get):
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {make_token(user_id=1, role='jefe', zone=None)}"
+        )
+        self.assertEqual(
+            self.client.get("/api/notificaciones/whatsapp/estado/").data["estado"], "SIN_SESION"
+        )

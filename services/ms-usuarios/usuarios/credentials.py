@@ -61,3 +61,19 @@ def generate_unique_email(given_names, paternal_surname, maternal_surname):
 def generate_initial_password(paternal_surname):
     surname = "".join(_significant_words(paternal_surname))
     return f"{surname[:1].upper()}{surname[1:]}@"
+
+
+def normalize_whatsapp(value):
+    """Convierte un número capturado a formato internacional sin signos.
+
+    "353 123 4567" -> "523531234567" (se asume México si tiene 10 dígitos).
+    Devuelve "" si viene vacío y lanza ValueError si no es un número válido.
+    """
+    digits = "".join(character for character in (value or "") if character.isdigit())
+    if not digits:
+        return ""
+    if len(digits) == 10:
+        digits = f"52{digits}"
+    if not 11 <= len(digits) <= 15:
+        raise ValueError("Escribe un número de 10 dígitos o con lada internacional.")
+    return digits

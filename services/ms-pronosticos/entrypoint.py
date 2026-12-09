@@ -18,6 +18,14 @@ import time
 import psycopg
 
 
+def create_database(params):
+    """Crea la base del servicio si el volumen ya existía antes de agregar este servicio."""
+    admin = {**params, "dbname": "postgres"}
+    with psycopg.connect(**admin, autocommit=True) as connection:
+        connection.execute(f'CREATE DATABASE "{params["dbname"]}"')
+    print(f"[entrypoint] Base {params['dbname']} creada.", flush=True)
+
+
 def wait_for_database(attempts=60):
     params = {
         "dbname": os.environ.get("DB_NAME"),
@@ -33,6 +41,9 @@ def wait_for_database(attempts=60):
                 print(f"[entrypoint] Base {params['dbname']} disponible.", flush=True)
                 return
         except psycopg.OperationalError as error:
+            if "does not exist" in str(error):
+                create_database(params)
+                continue
             print(
                 f"[entrypoint] Esperando base de datos ({attempt}/{attempts}): {error}", flush=True
             )

@@ -1,8 +1,13 @@
 from rest_framework import serializers
 
-from .credentials import NAME_PATTERN
+from .credentials import NAME_PATTERN, normalize_whatsapp
 from .models import ActivityLog
 from .security import user_role
+
+
+def _whatsapp_of(user):
+    contact = getattr(user, "whatsapp_contact", None)
+    return contact.number if contact else ""
 
 
 def serialize_user(user):
@@ -21,6 +26,7 @@ def serialize_user(user):
         "rol": user_role(user),
         "activo": user.is_active,
         "zona": zone,
+        "whatsapp": _whatsapp_of(user),
         "ultimo_acceso": user.last_login.isoformat() if user.last_login else None,
     }
     if hasattr(user, "activity_count"):
@@ -72,12 +78,26 @@ def _clean_person_name(value):
     return value
 
 
+def _clean_whatsapp(value):
+    try:
+        return normalize_whatsapp(value)
+    except ValueError as error:
+        raise serializers.ValidationError(str(error)) from error
+
+
+class WhatsAppSerializer(serializers.Serializer):
+    whatsapp = serializers.CharField(max_length=25, allow_blank=True)
+    validate_whatsapp = staticmethod(_clean_whatsapp)
+
+
 class WorkerCreateSerializer(serializers.Serializer):
     nombres = serializers.CharField(max_length=120)
     apellido_paterno = serializers.CharField(max_length=80)
     apellido_materno = serializers.CharField(max_length=80)
     zona = serializers.CharField(max_length=16, help_text="Clave de la región, p. ej. JIQ-CEN")
+    whatsapp = serializers.CharField(max_length=25, required=False, allow_blank=True)
 
+    validate_whatsapp = staticmethod(_clean_whatsapp)
     validate_nombres = staticmethod(_clean_person_name)
     validate_apellido_paterno = staticmethod(_clean_person_name)
     validate_apellido_materno = staticmethod(_clean_person_name)

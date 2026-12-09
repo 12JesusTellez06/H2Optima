@@ -201,3 +201,54 @@ class BossTests(BaseUsersTest):
         self.assertEqual(summary.data["trabajadores"], 1)
         workers = self.client.get("/api/usuarios/trabajadores/?buscar=centro")
         self.assertEqual(workers.data[0]["actividad_total"], 1)
+
+
+class WhatsAppContactTests(BaseUsersTest):
+    def test_normalizes_mexican_numbers(self):
+        from usuarios.credentials import normalize_whatsapp
+
+        self.assertEqual(normalize_whatsapp("353 123 4567"), "523531234567")
+        self.assertEqual(normalize_whatsapp("+52 1 353 123 4567"), "5213531234567")
+        self.assertEqual(normalize_whatsapp(""), "")
+        with self.assertRaises(ValueError):
+            normalize_whatsapp("12345")
+
+    @patch("usuarios.views.fetch_zone", return_value=CENTRO)
+    def test_boss_saves_worker_whatsapp(self, fetch_zone):
+        self.authenticate(self.boss)
+        url = f"/api/usuarios/trabajadores/{self.worker.pk}/"
+        response = self.client.patch(
+            url,
+            {
+                "nombres": "Carlos",
+                "apellido_paterno": "Téllez",
+                "zona": "JIQ-CEN",
+                "whatsapp": "3531234567",
+            },
+            format="json",
+        )
+        self.assertEqual(response.data["whatsapp"], "523531234567")
+        bad = self.client.patch(
+            url,
+            {
+                "nombres": "Carlos",
+                "apellido_paterno": "Téllez",
+                "zona": "JIQ-CEN",
+                "whatsapp": "123",
+            },
+            format="json",
+        )
+        self.assertEqual(bad.status_code, 400)
+
+    def test_worker_finds_his_boss_only_after_boss_registers_whatsapp(self):
+        self.authenticate(self.worker)
+        self.assertEqual(self.client.get("/api/usuarios/contactos/mi-jefe/").status_code, 404)
+        self.authenticate(self.boss)
+        me = self.client.patch(
+            "/api/usuarios/auth/me/", {"whatsapp": "353 999 8877"}, format="json"
+        )
+        self.assertEqual(me.data["whatsapp"], "523539998877")
+        self.authenticate(self.worker)
+        boss = self.client.get("/api/usuarios/contactos/mi-jefe/")
+        self.assertEqual(boss.data["whatsapp"], "523539998877")
+        self.assertEqual(boss.data["id"], self.boss.pk)

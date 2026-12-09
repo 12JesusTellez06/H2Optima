@@ -1,4 +1,4 @@
-# Inicia H2Optima completo (7 contenedores) con Docker Compose.
+# Inicia H2Optima completo (9 contenedores) con Docker Compose.
 # Uso: doble clic en INICIAR_H2OPTIMA.cmd  o  .\scripts\iniciar.ps1
 
 $ErrorActionPreference = "Stop"
@@ -34,8 +34,20 @@ if ($needsEnv) {
     $content = $content -replace "POSTGRES_PASSWORD=.*", "POSTGRES_PASSWORD=$(New-Secret 24)"
     $content = $content -replace "DJANGO_SECRET_KEY=.*", "DJANGO_SECRET_KEY=$(New-Secret 50)"
     $content = $content -replace "JWT_SECRET=.*", "JWT_SECRET=$(New-Secret 50)"
+    $content = $content -replace "WAHA_API_KEY=.*", "WAHA_API_KEY=$(New-Secret 32)"
+    $content = $content -replace "WAHA_DASHBOARD_PASSWORD=.*", "WAHA_DASHBOARD_PASSWORD=$(New-Secret 24)"
     Set-Content -Path $envFile -Value $content -Encoding UTF8
     Write-Host "Se creo .env con contrasenas aleatorias." -ForegroundColor Green
+}
+
+# Claves de WhatsApp (WAHA) para proyectos creados antes de ms-notificaciones
+if (-not (Select-String -Path $envFile -Pattern "^WAHA_API_KEY=" -Quiet)) {
+    Add-Content -Path $envFile -Value ""
+    Add-Content -Path $envFile -Value "WAHA_API_KEY=$(New-Secret 32)"
+    Add-Content -Path $envFile -Value "WAHA_DASHBOARD_PASSWORD=$(New-Secret 24)"
+    Add-Content -Path $envFile -Value "WAHA_PUERTO=3001"
+    Add-Content -Path $envFile -Value "NOTIF_MODO=waha"
+    Write-Host "Se agregaron las claves de WhatsApp (WAHA) a .env" -ForegroundColor Green
 }
 
 # 3. Construir e iniciar los contenedores
@@ -69,5 +81,6 @@ if (-not $ready) {
 Write-Host ""
 Write-Host "H2Optima esta listo en $url" -ForegroundColor Green
 Write-Host "Documentacion de la API de IA: $($url)api/ia/docs"
+Write-Host "Vincula WhatsApp en: Jefatura > WhatsApp (escanea el QR con el celular)"
 Write-Host "Para detenerlo: DETENER_H2OPTIMA.cmd"
 Start-Process $url

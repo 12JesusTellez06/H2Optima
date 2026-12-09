@@ -112,6 +112,7 @@ form.addEventListener("submit", async (event) => {
             throw new Error(message || "No fue posible generar el pronóstico.");
         }
         displayPrediction(data);
+        document.dispatchEvent(new CustomEvent("h2o:pronostico-generado", { detail: data }));
     } catch (error) {
         displayError(error.message);
     } finally {

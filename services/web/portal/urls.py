@@ -16,6 +16,8 @@ accounts_patterns = (
             name="boss_worker_forecasts",
         ),
         path("jefatura/actividad/", views.boss_activity, name="boss_activity"),
+        path("jefatura/whatsapp/", views.boss_whatsapp, name="boss_whatsapp"),
+        path("jefatura/whatsapp/qr.png", views.boss_whatsapp_qr, name="boss_whatsapp_qr"),
         path(
             "jefatura/pronosticos/hoy/",
             views.boss_forecasts_today,
@@ -38,5 +40,11 @@ urlpatterns = [
     path("cuenta/", include(accounts_patterns)),
     path("portal-api/modelo/", views.portal_model_status, name="portal-model"),
     path("portal-api/demanda/", views.portal_forecast, name="portal-forecast"),
+    path(
+        "portal-api/reporte/vista-previa/",
+        views.portal_report_preview,
+        name="portal-report-preview",
+    ),
+    path("portal-api/reporte/", views.portal_report_send, name="portal-report"),
     path("", include(dashboard_patterns)),
 ]

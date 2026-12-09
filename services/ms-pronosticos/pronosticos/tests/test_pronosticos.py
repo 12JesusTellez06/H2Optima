@@ -137,3 +137,10 @@ class BossQueriesTests(APITestCase):
         self.assertEqual(mine.data[0]["demanda_m3"], 1400.0)
         self.assertEqual(summary.data["por_usuario"], {"7": 2, "9": 1})
         self.assertEqual(summary.data["hoy"], 3)
+
+    def test_worker_lists_only_his_own_forecasts_of_today(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {make_token(user_id=9)}")
+        response = self.client.get("/api/pronosticos/registros/mios/?alcance=hoy")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["creado_por"]["id"], 9)

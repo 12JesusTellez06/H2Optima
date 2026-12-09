@@ -26,7 +26,10 @@ H2Optima estima la demanda diaria de agua de diez colonias de Jiquilpan con un
 modelo XGBoost. Los trabajadores generan pronósticos de su región y la jefatura
 administra cuentas, supervisa resultados y consulta la bitácora.
 
-El sistema está dividido en **cinco microservicios independientes** que se
+Además, los trabajadores envían su **reporte de hoy** al jefe por WhatsApp y el
+jefe avisa a cada trabajador **qué zona le toca**, usando WAHA (WhatsApp HTTP API).
+
+El sistema está dividido en **seis microservicios independientes** que se
 comunican por HTTP con tokens JWT. Cada uno tiene su propio código, sus propias
 dependencias, su propio contenedor y —cuando guarda datos— su propia base de datos.
 
@@ -43,8 +46,13 @@ flowchart LR
     G -->|/api/zonas/| Z[ms-zonas<br/>Django REST]
     G -->|/api/pronosticos/| P[ms-pronosticos<br/>Django REST]
     G -->|/api/ia/| I[ms-ia<br/>FastAPI + XGBoost]
+    G -->|/api/notificaciones/| NT[ms-notificaciones<br/>Django REST]
+    NT -->|sendText| WA[waha<br/>WhatsApp HTTP API]
+    WA -.-> CEL([WhatsApp del jefe<br/>y trabajadores])
 
-    W --> U & Z & P
+    W --> U & Z & P & NT
+    NT -->|nombre, jefe, número| U
+    NT -->|folios de hoy| P
     P -->|1. variables| Z
     P -->|2. predicción| I
     P -->|3. bitácora| U
@@ -53,6 +61,7 @@ flowchart LR
     U --- DU[(h2o_usuarios)]
     Z --- DZ[(h2o_zonas)]
     P --- DP[(h2o_pronosticos)]
+    NT --- DN[(h2o_notificaciones)]
     I --- M[[ml/artifacts<br/>modelo .joblib]]
 ```
 
@@ -64,6 +73,8 @@ flowchart LR
 | `ms-zonas` | Django REST | 10 colonias reales, telemetría, incidencias, clima (Open-Meteo) y cálculo automático de las variables. | `h2o_zonas` |
 | `ms-pronosticos` | Django REST | Orquesta el pronóstico (ms-zonas → ms-ia), lo guarda con folio y lo consulta por día o trabajador. | `h2o_pronosticos` |
 | `ms-ia` | FastAPI | Carga el modelo XGBoost una sola vez y responde predicciones. No guarda datos. | — |
+| `ms-notificaciones` | Django REST | WhatsApp: reporte de hoy (trabajador → jefe), zona del día (jefe → trabajador), historial y vinculación por QR. | `h2o_notificaciones` |
+| `waha` | devlikeapro/waha | Abre WhatsApp Web con el celular vinculado y expone una API REST para enviar mensajes. | volumen de sesión |
 | `postgres` | PostgreSQL 16 | Un contenedor con **una base por microservicio**; ningún servicio lee la base de otro. | — |
 
 ### Cómo viaja un pronóstico
@@ -74,6 +85,14 @@ flowchart LR
 4. Pide a `ms-zonas` las 11 variables (clima, tanque, suministro, incidencias, consumos previos).
 5. Envía esas variables a `ms-ia`, que devuelve la demanda, el intervalo y la presión.
 6. Guarda el resultado con folio en `h2o_pronosticos` y registra la acción en la bitácora de `ms-usuarios`.
+
+### Mensajes de WhatsApp
+
+| Mensaje | Dónde | Qué hace |
+| --- | --- | --- |
+| **Reporte de hoy** | Página *Pronóstico* del trabajador, sección «Reporte de hoy» | Muestra la vista previa (nombre, región, fecha, folios del día con demanda y presión, total y comentario) y la envía al WhatsApp de su jefe. |
+| **Zona del día** | Jefatura → Personal → *Ver y editar* de cada trabajador | El jefe elige la zona, el día e indicaciones; se envía al WhatsApp del trabajador y, si se marca, se asigna como su región. |
+| **Panel WhatsApp** | Jefatura → *WhatsApp* | Vincula el celular con QR, guarda el número del jefe, muestra quién ya envió su reporte y el historial de mensajes. |
 
 ### Seguridad entre servicios
 
@@ -89,7 +108,7 @@ flowchart LR
 
 ```text
 H2Optima/
-├── docker-compose.yml        # Los 7 contenedores y cómo se conectan
+├── docker-compose.yml        # Los 9 contenedores y cómo se conectan
 ├── .env.example              # Variables de configuración (copiar a .env)
 ├── INICIAR_H2OPTIMA.cmd      # Doble clic: construye, inicia y abre el navegador
 ├── DETENER_H2OPTIMA.cmd      # Doble clic: detiene todo (los datos se conservan)
@@ -99,6 +118,7 @@ H2Optima/
 │   ├── ms-zonas/             # Django REST · colonias, telemetría y clima
 │   ├── ms-pronosticos/       # Django REST · orquestación y folios
 │   ├── ms-ia/                # FastAPI · modelo XGBoost
+│   ├── ms-notificaciones/    # Django REST · WhatsApp con WAHA
 │   └── web/                  # Django · portal
 │       └── frontend/         # Plantillas HTML, CSS, JavaScript e imágenes
 ├── database/                 # Creación de las bases por servicio y documentación
@@ -121,7 +141,7 @@ Cada carpeta de `services/` es un proyecto completo con su `Dockerfile`,
 1. Abre Docker Desktop y espera a que diga **Engine running**.
 2. Haz doble clic en **`INICIAR_H2OPTIMA.cmd`**.
    - La primera vez crea `.env` con contraseñas aleatorias y construye las imágenes (varios minutos).
-   - Espera a que los 7 contenedores estén sanos y abre <http://localhost:8080/>.
+   - Espera a que los 9 contenedores estén sanos y abre <http://localhost:8080/>.
 3. Para detenerlo: doble clic en **`DETENER_H2OPTIMA.cmd`**.
 
 Equivalente desde PowerShell:
@@ -142,6 +162,16 @@ docker compose down            # detener
 La terminal pide la contraseña dos veces. Después entra con el selector **Jefe**
 y crea a los trabajadores desde **Nueva cuenta**.
 
+### Vincular WhatsApp (una sola vez)
+
+1. Entra como jefe → **WhatsApp** → **Iniciar sesión y mostrar QR**.
+2. En el celular de la jefatura: WhatsApp → ⋮ → **Dispositivos vinculados** → **Vincular un dispositivo** y escanea el QR.
+3. Guarda tu número en «Número para recibir reportes».
+4. Registra el WhatsApp de cada trabajador en su ficha (*Ver y editar*).
+
+La vinculación se conserva en el volumen `h2optima_waha_sessions`. Para probar sin
+celular usa `NOTIF_MODO=simulado` en `.env`: los mensajes se guardan pero no salen.
+
 ### Traer los datos de la versión anterior (opcional, una sola vez)
 
 Si ya tenías usuarios y pronósticos en PostgreSQL 18 (puerto 5433), con los
@@ -161,6 +191,7 @@ nuevas bases. Hazlo **antes** de crear un jefe nuevo.
 | <http://localhost:8080/> | Portal (acceso de trabajador y jefe) |
 | <http://localhost:8080/api/ia/docs> | Documentación interactiva de ms-ia (FastAPI/Swagger) |
 | <http://localhost:8080/gateway/health> | Estado del gateway |
+| <http://localhost:3001/dashboard> | Panel propio de WAHA (usuario `admin`, contraseña `WAHA_DASHBOARD_PASSWORD` de `.env`) |
 | `localhost:5434` | PostgreSQL para pgAdmin (usuario y contraseña en `.env`) |
 
 ## API de los microservicios
@@ -174,6 +205,8 @@ Todas las rutas (excepto `health` y `login`) requieren `Authorization: Bearer <t
 | `POST` | `auth/login/` | `{email, password, rol}` → token JWT y datos del usuario |
 | `GET` | `auth/me/` | Usuario actual (falla si la cuenta está bloqueada) |
 | `POST` | `auth/renovar/` | Token nuevo con rol y región actuales |
+| `PATCH` | `auth/me/` | `{whatsapp}` → el usuario guarda su número |
+| `GET` | `contactos/mi-jefe/` | Jefe y WhatsApp al que el trabajador manda su reporte |
 | `POST` | `auth/logout/` | Registra el cierre de sesión |
 | `GET/POST` | `trabajadores/` | Listar (con `?buscar=`) o crear trabajador · jefe |
 | `GET/PATCH` | `trabajadores/<id>/` | Consultar o editar · jefe |
@@ -198,6 +231,7 @@ Todas las rutas (excepto `health` y `login`) requieren `Authorization: Bearer <t
 | `POST` | `demanda/` | Genera y guarda un pronóstico (`modo`: automático o manual) |
 | `GET` | `modelo/` | Estado del modelo (consulta a ms-ia) |
 | `GET` | `registros/?alcance=hoy` · `?usuario=<id>` | Pronósticos para jefatura |
+| `GET` | `registros/mios/?alcance=hoy` | Pronósticos del propio usuario (para su reporte) |
 | `GET` | `registros/<folio>/` | Un pronóstico |
 | `GET` | `resumen/` | Totales por día y por trabajador · jefe |
 
@@ -208,6 +242,16 @@ Todas las rutas (excepto `health` y `login`) requieren `Authorization: Bearer <t
 | `GET` | `modelo` | Métricas, versión, zonas y variables del modelo |
 | `POST` | `predecir` | Demanda estimada a partir de las variables |
 | `GET` | `docs` | Swagger generado por FastAPI |
+
+**ms-notificaciones** — `/api/notificaciones/`
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| `GET` | `reporte-diario/vista-previa/` | Texto del reporte de hoy sin enviarlo |
+| `POST` | `reporte-diario/` | Envía el reporte de hoy al WhatsApp del jefe |
+| `POST` | `zona-del-dia/` | `{trabajador, zona, fecha, nota}` → avisa al trabajador · jefe |
+| `GET` | `mensajes/` · `resumen/` | Historial y reportes recibidos hoy |
+| `GET/POST` | `whatsapp/estado/` · `iniciar/` · `qr/` · `cerrar/` | Sesión de WAHA y QR · jefe |
 
 ## Inteligencia artificial
 
@@ -237,13 +281,14 @@ python manage.py test --settings=config.settings_test
 
 | Servicio | Pruebas |
 | --- | ---: |
-| ms-usuarios | 14 |
+| ms-usuarios | 17 |
 | ms-zonas | 9 |
-| ms-pronosticos | 8 |
-| web | 13 |
+| ms-pronosticos | 9 |
+| ms-notificaciones | 12 |
+| web | 18 |
 | ms-ia | 12 |
 
-GitHub Actions ejecuta las pruebas de los cinco servicios, `ruff` y la
+GitHub Actions ejecuta las pruebas de los seis servicios, `ruff` y la
 validación de `docker-compose.yml` en cada cambio a `main`.
 
 ## Gestión del proyecto en Jira
@@ -266,7 +311,7 @@ Las reglas completas están en [CONTRIBUTING.md](CONTRIBUTING.md).
 ## Siguientes pasos
 
 - Mejorar el modelo de machine learning y versionarlo en `ms-ia`.
-- Microservicio de notificaciones (mensajes ante presión alta o fugas).
+- Avisos automáticos por WhatsApp ante presión alta o fugas.
 - Optimizador del plan de tandeo con restricciones hidráulicas.
 - Cambio obligatorio de contraseña en el primer acceso.
 

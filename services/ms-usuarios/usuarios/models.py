@@ -36,6 +36,29 @@ class OperatorProfile(models.Model):
         return self.user.get_full_name() or self.user.username
 
 
+class WhatsAppContact(models.Model):
+    """Número de WhatsApp de cualquier usuario (jefe o trabajador).
+
+    Se guarda en formato internacional sin signos, por ejemplo 523531234567.
+    ms-notificaciones lo consulta para enviar los mensajes.
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="whatsapp_contact",
+    )
+    number = models.CharField("número de WhatsApp", max_length=20)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "contacto de WhatsApp"
+        verbose_name_plural = "contactos de WhatsApp"
+
+    def __str__(self):
+        return f"{self.user} · {self.number}"
+
+
 class ActivityLog(models.Model):
     """Bitácora central: cualquier microservicio registra aquí lo que hace un usuario."""
 
@@ -48,6 +71,7 @@ class ActivityLog(models.Model):
         PASSWORD_RESET = "PASSWORD_RESET", "Contraseña restablecida"
         STATUS_CHANGED = "STATUS_CHANGED", "Estado de cuenta modificado"
         PROFILE_UPDATED = "PROFILE_UPDATED", "Perfil actualizado"
+        MESSAGE = "MESSAGE", "Mensaje de WhatsApp"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

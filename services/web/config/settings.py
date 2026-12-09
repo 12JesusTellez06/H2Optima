@@ -77,6 +77,7 @@ LOGIN_URL = "accounts:access"
 USUARIOS_URL = os.environ.get("USUARIOS_URL", "http://ms-usuarios:8000")
 ZONAS_URL = os.environ.get("ZONAS_URL", "http://ms-zonas:8000")
 PRONOSTICOS_URL = os.environ.get("PRONOSTICOS_URL", "http://ms-pronosticos:8000")
+NOTIFICACIONES_URL = os.environ.get("NOTIFICACIONES_URL", "http://ms-notificaciones:8000")
 SERVICE_TIMEOUT_SECONDS = float(os.environ.get("SERVICE_TIMEOUT_SECONDS", "15"))
 
 LOGGING = {

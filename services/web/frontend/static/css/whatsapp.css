@@ -1,0 +1,60 @@
+/* Componentes de WhatsApp (ms-notificaciones) para el portal y la jefatura */
+.wa-bubble {
+    position: relative;
+    margin: 0;
+    padding: 14px 16px 22px;
+    border-radius: 4px 14px 14px 14px;
+    background: #dcf8c6;
+    color: #111b21;
+    font: 500 .8rem/1.55 "DM Sans", sans-serif;
+    white-space: pre-wrap;
+    word-break: break-word;
+    box-shadow: 0 1px 1px rgba(11, 20, 26, .13);
+}
+.wa-bubble::after { content: "✓✓"; position: absolute; right: 10px; bottom: 5px; color: #53bdeb; font-size: .6rem; letter-spacing: -2px; }
+.wa-chat { padding: 18px; border-radius: 14px; background: #efeae2 radial-gradient(#d9d2c5 1px, transparent 1px) 0 0 / 14px 14px; }
+.wa-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; font-size: .62rem; font-weight: 800; letter-spacing: .02em; }
+.wa-chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.wa-chip.ok { color: #15803d; background: #dcfce7; }
+.wa-chip.wait { color: #a16207; background: #fef3c7; }
+.wa-chip.off { color: #b84251; background: #fff0f2; }
+.wa-chip.sim { color: #4b5563; background: #eef2f4; }
+.wa-notice { margin: 0 0 16px; padding: 12px 14px; border-radius: 11px; font-size: .72rem; font-weight: 700; }
+.wa-notice.ok { color: #166534; background: #e8f7ee; border: 1px solid #b7e4c7; }
+.wa-notice.error { color: #9f1239; background: #fff1f2; border: 1px solid #fecdd3; }
+.wa-qr { display: grid; place-items: center; gap: 10px; padding: 18px; text-align: center; }
+.wa-qr img { width: 240px; height: 240px; padding: 10px; border: 1px solid var(--line, #dce7ea); border-radius: 14px; background: #fff; }
+.wa-qr small { color: #71838c; font-size: .62rem; line-height: 1.5; }
+.wa-steps { margin: 0; padding: 0 22px 18px 38px; color: #4b5d66; font-size: .68rem; line-height: 1.7; }
+.wa-messages { display: grid; gap: 12px; padding: 18px 22px 22px; }
+.wa-message { display: grid; gap: 8px; }
+.wa-message header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #71838c; font-size: .62rem; }
+.wa-message header strong { color: #12303d; font-size: .7rem; }
+.wa-message .wa-bubble { max-width: 560px; font-size: .72rem; }
+.wa-message .wa-error { color: #b84251; font-size: .62rem; font-weight: 700; }
+.boss-textarea { height: auto !important; min-height: 76px; padding: 10px 11px !important; resize: vertical; font: inherit; }
+.boss-check-row { display: flex !important; align-items: center; gap: 8px; margin: -2px 0 14px !important; color: #4b5d66 !important; font-size: .66rem !important; }
+.boss-check-row input { width: 16px; height: 16px; accent-color: #087fae; }
+.wa-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; padding: 18px 22px 22px; }
+.wa-board article { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px; border: 1px solid #dce7ea; border-radius: 12px; }
+.wa-board strong, .wa-board small { display: block; }
+.wa-board strong { font-size: .7rem; }
+.wa-board small { margin-top: 2px; color: #71838c; font-size: .6rem; }
+.wa-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 18px; margin-bottom: 18px; }
+.wa-number { display: flex; align-items: center; gap: 8px; padding: 0 22px 16px; font-size: .7rem; }
+.wa-number code { padding: 6px 9px; border-radius: 8px; background: #effaf6; color: #26745e; font-weight: 800; }
+.report-dot { color: #15803d; font-weight: 800; }
+@media (max-width: 980px) { .wa-grid { grid-template-columns: 1fr; } }
+
+/* Página del trabajador: reporte de hoy */
+.report-section { padding-top: 12px; padding-bottom: 70px; }
+.report-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 22px; align-items: start; }
+.report-panel textarea { width: 100%; min-height: 92px; margin: 6px 0 14px; padding: 12px; border: 1px solid var(--line, #dce7ea); border-radius: 12px; font: inherit; resize: vertical; }
+.report-meta { display: grid; gap: 10px; margin: 0 0 16px; }
+.report-meta div { display: flex; justify-content: space-between; gap: 12px; padding: 11px 13px; border-radius: 11px; background: #f3f8f9; font-size: .82rem; }
+.report-meta span { color: var(--muted, #71838c); }
+.report-status { min-height: 20px; margin-top: 12px; font-size: .8rem; font-weight: 700; }
+.report-status.ok { color: #15803d; }
+.report-status.error { color: #b84251; }
+.whatsapp-button { background: linear-gradient(135deg, #128c7e, #25d366) !important; }
+@media (max-width: 900px) { .report-grid { grid-template-columns: 1fr; } }

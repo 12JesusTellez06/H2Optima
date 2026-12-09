@@ -12,11 +12,12 @@ from rest_framework.views import APIView
 from .activity import log_activity
 from .clients import ServiceUnavailable, fetch_zone
 from .credentials import generate_initial_password, generate_unique_email
-from .models import ActivityLog, OperatorProfile
+from .models import ActivityLog, OperatorProfile, WhatsAppContact
 from .security import IsBoss, issue_token
 from .serializers import (
     ActivityCreateSerializer,
     LoginSerializer,
+    WhatsAppSerializer,
     WorkerCreateSerializer,
     WorkerUpdateSerializer,
     serialize_activity,
@@ -96,9 +97,64 @@ class LogoutView(APIView):
         return Response({"detalle": "Sesión cerrada."})
 
 
+def save_whatsapp(user, number):
+    if number:
+        WhatsAppContact.objects.update_or_create(user=user, defaults={"number": number})
+    else:
+        WhatsAppContact.objects.filter(user=user).delete()
+
+
 class MeView(APIView):
     def get(self, request):
         return Response(serialize_user(request.user))
+
+    def patch(self, request):
+        """El usuario actualiza su propio número de WhatsApp."""
+        serializer = WhatsAppSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        save_whatsapp(request.user, serializer.validated_data["whatsapp"])
+        log_activity(
+            request,
+            action=ActivityLog.Action.PROFILE_UPDATED,
+            module="WhatsApp",
+            description="Actualizó su número de WhatsApp.",
+        )
+        user = get_user_model().objects.select_related("whatsapp_contact").get(pk=request.user.pk)
+        return Response(serialize_user(user))
+
+
+class MyBossContactView(APIView):
+    """¿A qué jefe le manda su reporte este trabajador?
+
+    Primero el jefe que creó su cuenta; si no tiene WhatsApp, cualquier jefe
+    activo que sí lo tenga.
+    """
+
+    def get(self, request):
+        bosses = (
+            get_user_model()
+            .objects.filter(is_staff=True, is_active=True)
+            .exclude(whatsapp_contact=None)
+            .select_related("whatsapp_contact")
+            .order_by("pk")
+        )
+        profile = getattr(request.user, "operator_profile", None)
+        boss = None
+        if profile and profile.created_by_id:
+            boss = bosses.filter(pk=profile.created_by_id).first()
+        boss = boss or bosses.first()
+        if boss is None:
+            return Response(
+                {"detalle": "Ningún jefe ha registrado su WhatsApp todavía."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(
+            {
+                "id": boss.pk,
+                "nombre_completo": boss.get_full_name() or boss.username,
+                "whatsapp": boss.whatsapp_contact.number,
+            }
+        )
 
 
 class RefreshTokenView(APIView):
@@ -118,7 +174,7 @@ def worker_queryset():
     return (
         get_user_model()
         .objects.filter(is_staff=False, is_superuser=False)
-        .select_related("operator_profile")
+        .select_related("operator_profile", "whatsapp_contact")
         .annotate(
             activity_count=Count("h2optima_activity", distinct=True),
             last_activity_at=Max("h2optima_activity__created_at"),
@@ -205,6 +261,7 @@ class WorkerListCreateView(APIView):
                 zone_name=zone["nombre"],
                 created_by=request.user,
             )
+            save_whatsapp(worker, data.get("whatsapp", ""))
         log_activity(
             request,
             action=ActivityLog.Action.USER_CREATED,
@@ -250,6 +307,8 @@ class WorkerDetailView(APIView):
         profile.zone_code = zone["codigo"]
         profile.zone_name = zone["nombre"]
         profile.save()
+        if "whatsapp" in data:
+            save_whatsapp(worker, data["whatsapp"])
         log_activity(
             request,
             action=ActivityLog.Action.PROFILE_UPDATED,

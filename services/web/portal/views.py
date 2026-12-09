@@ -1,6 +1,6 @@
 import json
 
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -8,7 +8,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import api
 from .auth import boss_required, end_session, login_required, start_session
-from .forms import LoginForm, WorkerEditForm, WorkerForm
+from .forms import LoginForm, MyWhatsAppForm, WorkerEditForm, WorkerForm, ZoneOfTheDayForm
 
 # ---------------------------------------------------------------- acceso
 
@@ -143,6 +143,22 @@ def _with_forecast_counts(request, workers):
     return workers
 
 
+def _optional(function, *args, default=None, **kwargs):
+    """Las funciones de WhatsApp son secundarias: si ms-notificaciones falla, la página sigue."""
+    try:
+        return function(*args, **kwargs)
+    except (api.ServiceUnavailable, api.ApiError):
+        return default
+
+
+def _with_report_flags(request, workers):
+    summary = _optional(api.notifications_summary, request, default={}) or {}
+    reported = set(summary.get("trabajadores_con_reporte_hoy", []))
+    for worker in workers:
+        worker["reporte_hoy"] = worker["id"] in reported
+    return workers
+
+
 def _get_worker(request, pk):
     try:
         worker = api.worker(request, pk)
@@ -177,7 +193,9 @@ def boss_workers(request):
     context = _boss_context(active_section="workers", page_title="Personal")
     context.update(
         {
-            "workers": _with_forecast_counts(request, api.workers(request, search=search)),
+            "workers": _with_report_flags(
+                request, _with_forecast_counts(request, api.workers(request, search=search))
+            ),
             "search": search,
         }
     )
@@ -204,6 +222,52 @@ def boss_worker_create(request):
     return render(request, "accounts/boss_worker_form.html", context)
 
 
+def _zone_form(worker, zones, data=None):
+    initial = {
+        "zone": (worker.get("zona") or {}).get("codigo", ""),
+        "day": timezone.localdate(),
+        "update_region": True,
+    }
+    return ZoneOfTheDayForm(data, initial=initial, zones=zones)
+
+
+def _send_zone_of_the_day(request, worker, form):
+    """Avisa por WhatsApp la zona del día y, si se pidió, la asigna como región."""
+    data = form.cleaned_data
+    if data["update_region"] and data["zone"] != (worker.get("zona") or {}).get("codigo"):
+        api.update_worker(
+            request,
+            worker["id"],
+            {
+                "nombres": worker["nombres"],
+                "apellido_paterno": worker["apellido_paterno"],
+                "apellido_materno": worker["apellido_materno"],
+                "zona": data["zone"],
+            },
+        )
+    try:
+        result = api.send_zone_of_the_day(
+            request,
+            {
+                "trabajador": worker["id"],
+                "zona": data["zone"],
+                "fecha": data["day"].isoformat(),
+                "nota": data["note"],
+            },
+        )
+    except api.ApiError as error:
+        return {"ok": False, "text": error.message, "message": error.data.get("mensaje")}
+    message = result["mensaje"]
+    label = (
+        "enviado por WhatsApp" if message["estado"] == "enviado" else "guardado en modo simulado"
+    )
+    return {
+        "ok": True,
+        "text": f"Mensaje {label} a {worker['nombre_completo']}.",
+        "message": message,
+    }
+
+
 @boss_required
 def boss_worker_detail(request, pk):
     worker = _get_worker(request, pk)
@@ -216,7 +280,9 @@ def boss_worker_detail(request, pk):
         )
     zones = api.zones(request)
     credentials = None
+    notice = None
     form = WorkerEditForm(initial=WorkerEditForm.initial_from(worker), zones=zones)
+    zone_form = _zone_form(worker, zones)
 
     if request.method == "POST":
         action = request.POST.get("action")
@@ -230,22 +296,98 @@ def boss_worker_detail(request, pk):
                 else:
                     worker = _get_worker(request, pk)
                     form = WorkerEditForm(initial=WorkerEditForm.initial_from(worker), zones=zones)
+                    zone_form = _zone_form(worker, zones)
         elif action == "toggle_worker":
             api.toggle_worker(request, pk)
             worker = _get_worker(request, pk)
         elif action == "reset_password":
             credentials = api.reset_password(request, pk)
+        elif action == "send_zone":
+            zone_form = _zone_form(worker, zones, request.POST)
+            if zone_form.is_valid():
+                try:
+                    notice = _send_zone_of_the_day(request, worker, zone_form)
+                except api.ServiceUnavailable as error:
+                    notice = {"ok": False, "text": str(error)}
+                worker = _get_worker(request, pk)
+                form = WorkerEditForm(initial=WorkerEditForm.initial_from(worker), zones=zones)
+                if notice["ok"]:
+                    zone_form = _zone_form(worker, zones)
 
     context = _boss_context(active_section="workers", page_title="Detalle del trabajador")
     context.update(
         {
             "worker": worker,
             "worker_form": form,
+            "zone_form": zone_form,
+            "notice": notice,
             "credentials": credentials,
             "recent_activities": api.activity(request, user_id=pk, limit=10),
+            "worker_messages": (_optional(api.messages, request, user_id=pk) or [])[:8],
         }
     )
     return render(request, "accounts/boss_worker_detail.html", context)
+
+
+@boss_required
+def boss_whatsapp(request):
+    notice = None
+    number_form = MyWhatsAppForm(initial={"whatsapp": request.h2o_user.get("whatsapp", "")})
+    if request.method == "POST":
+        action = request.POST.get("action")
+        try:
+            if action == "start_session":
+                api.whatsapp_start(request)
+                notice = {
+                    "ok": True,
+                    "text": "Sesión iniciada. Escanea el código QR con tu celular.",
+                }
+            elif action == "logout_session":
+                api.whatsapp_logout(request)
+                notice = {"ok": True, "text": "WhatsApp desvinculado."}
+            elif action == "save_number":
+                number_form = MyWhatsAppForm(request.POST)
+                if number_form.is_valid():
+                    user = api.update_my_whatsapp(request, number_form.cleaned_data["whatsapp"])
+                    request.session["usuario"] = user
+                    request.h2o_user = user
+                    notice = {"ok": True, "text": "Tu número quedó guardado para recibir reportes."}
+        except api.ApiError as error:
+            notice = {"ok": False, "text": error.message}
+        except api.ServiceUnavailable as error:
+            notice = {"ok": False, "text": str(error)}
+
+    status = _optional(api.whatsapp_status, request, default={"estado": "SERVICIO_APAGADO"})
+    workers = api.workers(request)
+    summary = _optional(api.notifications_summary, request, default={}) or {}
+    reported = set(summary.get("trabajadores_con_reporte_hoy", []))
+    context = _boss_context(
+        active_section="whatsapp", page_title="WhatsApp", page_eyebrow="Mensajes con WAHA"
+    )
+    context.update(
+        {
+            "status": status,
+            "notice": notice,
+            "number_form": number_form,
+            "summary": summary,
+            "report_board": [
+                {**worker, "reporte_hoy": worker["id"] in reported} for worker in workers
+            ],
+            "all_messages": (_optional(api.messages, request) or [])[:100],
+        }
+    )
+    return render(request, "accounts/boss_whatsapp.html", context)
+
+
+@boss_required
+def boss_whatsapp_qr(request):
+    try:
+        image = api.whatsapp_qr(request)
+    except (api.ApiError, api.ServiceUnavailable):
+        return HttpResponse("QR no disponible", status=404, content_type="text/plain")
+    response = HttpResponse(image, content_type="image/png")
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @boss_required
@@ -297,10 +439,10 @@ def boss_worker_forecasts(request, pk):
 # ms-pronosticos con el token de la sesión (el token nunca llega al navegador).
 
 
-def _relay(method, path, request, payload=None):
+def _relay(method, path, request, payload=None, service="ms-pronosticos"):
     try:
-        data = api.call("ms-pronosticos", method, path, request=request, json=payload)
-        return JsonResponse(data, status=200)
+        data = api.call(service, method, path, request=request, json=payload)
+        return JsonResponse(data, status=200, safe=False)
     except api.ApiError as error:
         return JsonResponse(error.data, status=error.status_code)
 
@@ -319,3 +461,26 @@ def portal_forecast(request):
     except json.JSONDecodeError:
         return JsonResponse({"detalle": "El cuerpo debe ser JSON válido."}, status=400)
     return _relay("POST", "/api/pronosticos/demanda/", request, payload)
+
+
+@require_GET
+@login_required(json_response=True)
+def portal_report_preview(request):
+    return _relay(
+        "GET",
+        "/api/notificaciones/reporte-diario/vista-previa/",
+        request,
+        service="ms-notificaciones",
+    )
+
+
+@require_POST
+@login_required(json_response=True)
+def portal_report_send(request):
+    try:
+        payload = json.loads(request.body or b"{}")
+    except json.JSONDecodeError:
+        return JsonResponse({"detalle": "El cuerpo debe ser JSON válido."}, status=400)
+    return _relay(
+        "POST", "/api/notificaciones/reporte-diario/", request, payload, service="ms-notificaciones"
+    )

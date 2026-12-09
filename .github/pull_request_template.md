@@ -10,7 +10,7 @@ Describe de forma breve el cambio realizado.
 ## Comprobaciones
 
 - [ ] Pasan las pruebas del servicio modificado (`manage.py test --settings=config.settings_test` o `pytest -q`).
-- [ ] `docker compose up -d --build` deja los 7 contenedores *healthy*.
+- [ ] `docker compose up -d --build` deja los 9 contenedores *healthy*.
 - [ ] Ruff no reporta errores.
 - [ ] No se incluyeron secretos ni datos personales.
 - [ ] La interfaz fue revisada si hubo cambios visuales.

@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [ms-usuarios, ms-zonas, ms-pronosticos, web]
+        service: [ms-usuarios, ms-zonas, ms-pronosticos, ms-notificaciones, web]
     defaults:
       run:
         working-directory: services/${{ matrix.service }}

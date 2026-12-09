@@ -11,6 +11,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/boss-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/whatsapp.css' %}">
 </head>
 <body>
     <aside class="boss-sidebar">
@@ -23,6 +24,7 @@
             <a class="{% if active_section == 'workers' %}active{% endif %}" href="{% url 'accounts:boss_workers' %}"><i>◎</i> Personal</a>
             <a class="{% if active_section == 'forecasts' %}active{% endif %}" href="{% url 'accounts:boss_forecasts_today' %}"><i>⌁</i> Pronósticos de hoy</a>
             <a class="{% if active_section == 'activity' %}active{% endif %}" href="{% url 'accounts:boss_activity' %}"><i>↻</i> Actividad</a>
+            <a class="{% if active_section == 'whatsapp' %}active{% endif %}" href="{% url 'accounts:boss_whatsapp' %}"><i>✆</i> WhatsApp</a>
             <a class="{% if active_section == 'create' %}active{% endif %}" href="{% url 'accounts:boss_worker_create' %}"><i>＋</i> Nueva cuenta</a>
         </nav>
         <div class="sidebar-foot">
