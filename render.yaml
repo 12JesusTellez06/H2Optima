@@ -3,14 +3,16 @@
 # Abre este enlace, entra con tu cuenta de GitHub y pulsa «Deploy Blueprint»:
 #   https://render.com/deploy?repo=https://github.com/12JesusTellez06/H2Optima
 #
-# Se crean dos servicios gratuitos:
-#   h2optima-jiquilpan     portal + ms-usuarios + ms-zonas + ms-pronosticos +
-#                          ms-notificaciones + gateway nginx, en un contenedor
-#   h2optima-jiquilpan-ia  ms-ia (FastAPI + XGBoost) con el modelo
+# Se crean tres servicios gratuitos:
+#   h2optima-jiquilpan       portal + ms-usuarios + ms-zonas + ms-pronosticos +
+#                            ms-notificaciones + gateway nginx, en un contenedor
+#   h2optima-jiquilpan-ia    ms-ia (FastAPI + XGBoost) con el modelo
+#   h2optima-jiquilpan-waha  WAHA (WhatsApp HTTP API), motor NOWEB sin navegador
 #
 # Diferencias con Docker Compose: cada servicio usa SQLite en lugar de
 # PostgreSQL (los datos vuelven al estado inicial cuando Render duerme el
-# servicio) y WhatsApp funciona en modo simulado.
+# servicio) y la vinculación de WhatsApp se pierde si WAHA se duerme: hay que
+# volver a escanear el QR desde Jefatura → WhatsApp.
 services:
   - type: web
     name: h2optima-jiquilpan
@@ -32,8 +34,20 @@ services:
         sync: false
       - key: IA_URL
         value: https://h2optima-jiquilpan-ia.onrender.com
+      # WhatsApp real con WAHA (simulado = solo guarda los mensajes).
       - key: H2O_NOTIF_MODO
-        value: simulado
+        value: waha
+      - key: WAHA_URL
+        value: https://h2optima-jiquilpan-waha.onrender.com
+      - key: WAHA_API_KEY
+        fromService:
+          type: web
+          name: h2optima-jiquilpan-waha
+          envVarKey: WAHA_API_KEY
+      # Mantiene la app (y con ella la IA y WAHA) despierta de lunes a viernes
+      # de 7 a 21 h, hora de Jiquilpan. Vacío = se duerme tras 15 min sin uso.
+      - key: KEEP_AWAKE
+        value: "1-5 07-21"
 
   - type: web
     name: h2optima-jiquilpan-ia
@@ -50,3 +64,28 @@ services:
           type: web
           name: h2optima-jiquilpan
           envVarKey: JWT_SECRET
+
+  - type: web
+    name: h2optima-jiquilpan-waha
+    runtime: image
+    image:
+      url: docker.io/devlikeapro/waha:noweb
+    plan: free
+    region: ohio
+    envVars:
+      - key: PORT
+        value: "3000"
+      - key: WAHA_API_KEY
+        generateValue: true
+      - key: WHATSAPP_DEFAULT_ENGINE
+        value: NOWEB
+      - key: WAHA_DASHBOARD_USERNAME
+        value: admin
+      - key: WAHA_DASHBOARD_PASSWORD
+        generateValue: true
+      - key: WHATSAPP_SWAGGER_USERNAME
+        value: admin
+      - key: WHATSAPP_SWAGGER_PASSWORD
+        generateValue: true
+      - key: TZ
+        value: America/Mexico_City

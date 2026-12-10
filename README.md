@@ -58,17 +58,20 @@ H2Optima también se puede publicar gratis en [Render](https://render.com) con e
 
 1. Abre <https://render.com/deploy?repo=https://github.com/12JesusTellez06/H2Optima> y entra con tu cuenta de GitHub.
 2. Escribe la contraseña que tendrán las cuentas de demostración (`DEMO_PASSWORD`) y pulsa **Deploy Blueprint**.
-3. Render construye dos servicios gratuitos (unos 10 minutos la primera vez):
+3. Render construye tres servicios gratuitos (unos 10 minutos la primera vez):
    - `h2optima-jiquilpan`: portal y microservicios en un contenedor (`deploy/render/Dockerfile.app`);
-   - `h2optima-jiquilpan-ia`: el modelo XGBoost (`deploy/render/Dockerfile.ia`).
+   - `h2optima-jiquilpan-ia`: el modelo XGBoost (`deploy/render/Dockerfile.ia`);
+   - `h2optima-jiquilpan-waha`: WhatsApp (WAHA con el motor NOWEB, sin navegador).
 4. Entra a la dirección de `h2optima-jiquilpan` (termina en `.onrender.com`) con:
    - jefe: `jefe@jiquilpan.gob.mx`
    - operador: `operador@jiquilpan.gob.mx` (región Arboledas)
 
-Diferencias con la versión local: en el plan gratuito el servicio se duerme tras 15 minutos sin
-visitas y tarda alrededor de un minuto en despertar; cada microservicio usa SQLite en lugar de
-PostgreSQL, así que los datos vuelven al estado inicial al despertar; y WhatsApp funciona en modo
-simulado (los mensajes se guardan pero no salen).
+5. Como jefe, entra a **WhatsApp → Vincular y mostrar QR** y escanéalo con el celular de jefatura.
+
+Diferencias con la versión local: cada microservicio usa SQLite en lugar de PostgreSQL. Con
+`KEEP_AWAKE=1-5 07-21` la app se mantiene despierta de lunes a viernes de 7 a 21 h; fuera de ese
+horario Render la duerme tras 15 minutos sin visitas, los datos vuelven al estado inicial y la
+vinculación de WhatsApp se pierde (hay que escanear el QR otra vez).
 
 ## Funciones principales
 

@@ -32,6 +32,10 @@ APP = Path(os.environ.get("H2O_APP_DIR", "/app"))
 DATA = Path(os.environ.get("H2O_DATA_DIR", APP / "data"))
 PORT = os.environ.get("PORT", "10000")
 IA_URL = os.environ.get("IA_URL", "").rstrip("/")
+WAHA_URL = os.environ.get("WAHA_URL", "").rstrip("/")
+SELF_URL = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
+# «1-5 07-21» = de lunes (1) a viernes (5), de 7 a 21 h. Vacío = no mantener despierto.
+KEEP_AWAKE = os.environ.get("KEEP_AWAKE", "").strip()
 PUBLIC_HOST = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "")
 
 SERVICES = {
@@ -72,8 +76,10 @@ def common_env():
         "IA_URL": IA_URL or "http://127.0.0.1:8003",
         # El servicio de IA gratuito puede tardar ~1 min en despertar.
         "SERVICE_TIMEOUT_SECONDS": os.environ.get("SERVICE_TIMEOUT_SECONDS", "100"),
-        # En internet no hay celular vinculado: los mensajes se guardan simulados.
+        # waha = WhatsApp real con el servicio WAHA; simulado = solo se guardan.
         "NOTIF_MODO": os.environ.get("H2O_NOTIF_MODO", "simulado"),
+        # WAHA gratuito puede tardar ~1 min en despertar.
+        "WAHA_TIMEOUT_SECONDS": os.environ.get("WAHA_TIMEOUT_SECONDS", "60"),
         "BEHIND_HTTPS_PROXY": os.environ.get("BEHIND_HTTPS_PROXY", "true"),
     }
     return env
@@ -123,16 +129,43 @@ def write_nginx_conf():
         default_site.unlink()
 
 
-def keep_ia_awake():
-    """Despierta al servicio de IA y lo mantiene despierto mientras la app lo esté."""
-    if not IA_URL:
-        return
+def in_awake_window(now=None):
+    """True dentro de la ventana KEEP_AWAKE (por ejemplo «1-5 07-21»)."""
+    if not KEEP_AWAKE:
+        return False
+    try:
+        days, hours = KEEP_AWAKE.split()
+        first_day, last_day = (int(part) for part in days.split("-"))
+        first_hour, last_hour = (int(part) for part in hours.split("-"))
+    except ValueError:
+        log(f"KEEP_AWAKE no válido: {KEEP_AWAKE!r} (ejemplo: 1-5 07-21)")
+        return False
+    now = now or time.localtime()
+    weekday = now.tm_wday + 1  # 1 = lunes … 7 = domingo
+    return first_day <= weekday <= last_day and first_hour <= now.tm_hour < last_hour
+
+
+def ping(name, url, timeout=90):
+    try:
+        urllib.request.urlopen(url, timeout=timeout).read()
+        log(f"{name} en línea.")
+    except Exception as error:
+        log(f"{name} todavía no responde: {error}")
+
+
+def keep_services_awake():
+    """Despierta a la IA y a WAHA, y los mantiene despiertos mientras la app lo esté.
+
+    Dentro de la ventana KEEP_AWAKE la app también se visita a sí misma para que
+    Render no la duerma (y así WhatsApp no pierde la vinculación).
+    """
     while True:
-        try:
-            urllib.request.urlopen(f"{IA_URL}/api/ia/health", timeout=90).read()
-            log("IA en línea.")
-        except Exception as error:
-            log(f"IA todavía no responde: {error}")
+        if IA_URL:
+            ping("IA", f"{IA_URL}/api/ia/health")
+        if WAHA_URL:
+            ping("WAHA", f"{WAHA_URL}/ping")
+        if SELF_URL and in_awake_window():
+            ping("Portal", f"{SELF_URL}/gateway/health", timeout=30)
         time.sleep(8 * 60)
 
 
@@ -150,7 +183,7 @@ def main():
     write_nginx_conf()
     # nginx primero: Render ve el puerto abierto y muestra «Iniciando…» mientras tanto.
     processes.append(("nginx", subprocess.Popen(["nginx", "-g", "daemon off;"])))
-    threading.Thread(target=keep_ia_awake, daemon=True).start()
+    threading.Thread(target=keep_services_awake, daemon=True).start()
 
     for name, (folder, port) in SERVICES.items():
         # waitress: un solo proceso con hilos (gunicorn duplica la memoria con su
