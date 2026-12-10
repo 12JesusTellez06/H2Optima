@@ -717,9 +717,9 @@ def boss_worker_forecasts(request, pk):
 # ms-pronosticos con el token de la sesión (el token nunca llega al navegador).
 
 
-def _relay(method, path, request, payload=None, service="ms-pronosticos"):
+def _relay(method, path, request, payload=None, service="ms-pronosticos", params=None):
     try:
-        data = api.call(service, method, path, request=request, json=payload)
+        data = api.call(service, method, path, request=request, json=payload, params=params)
         return JsonResponse(data, status=200, safe=False)
     except api.ApiError as error:
         return JsonResponse(error.data, status=error.status_code)
@@ -744,11 +744,13 @@ def portal_forecast(request):
 @require_GET
 @login_required(json_response=True)
 def portal_report_preview(request):
+    folio = request.GET.get("folio", "")
     return _relay(
         "GET",
         "/api/notificaciones/reporte-diario/vista-previa/",
         request,
         service="ms-notificaciones",
+        params={"folio": folio} if folio.isdigit() else None,
     )
 
 

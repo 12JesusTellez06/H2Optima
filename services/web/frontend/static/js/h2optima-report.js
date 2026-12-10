@@ -10,6 +10,12 @@ const reportCounter = $("#report-counter");
 const reportCsrf = document.querySelector("meta[name='csrf-token']")?.content;
 
 let previewText = "";
+let todaysForecasts = [];
+let selectedFolio = null; // null = todos los tandeos de hoy
+
+function reportMode() {
+    return document.querySelector('input[name="report-mode"]:checked')?.value || "todos";
+}
 
 // --- Formato de WhatsApp (*negritas*, _cursivas_, ~tachado~) ----------------
 function escapeHtml(text) {
@@ -96,14 +102,99 @@ function showForecastCount(count) {
     }
 }
 
+function shortDate(iso) {
+    const [year, month, day] = String(iso).slice(0, 10).split("-");
+    return `${day}/${month}/${year}`;
+}
+
+// Lista de tandeos de hoy para elegir uno.
+function renderFolios() {
+    const box = $("#rx-folios");
+    if (!box) return;
+    box.innerHTML = "";
+    [...todaysForecasts].reverse().forEach((item) => { // el más reciente arriba
+        const option = document.createElement("label");
+        option.className = "rx-folio";
+
+        const radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = "report-folio";
+        radio.value = item.id;
+        radio.checked = item.id === selectedFolio;
+        radio.addEventListener("change", () => {
+            selectedFolio = item.id;
+            loadPreview();
+        });
+
+        const main = document.createElement("span");
+        main.className = "rx-folio__main";
+        const title = document.createElement("strong");
+        title.textContent = `Folio #${item.id} · ${item.zona.nombre}`;
+        const detail = document.createElement("small");
+        const mode = item.modo === "manual" ? "manual" : "automático";
+        detail.textContent = `Para el ${shortDate(item.fecha_objetivo)} · ${mode}`;
+        main.append(title, detail);
+        if (item.llave) {
+            const valve = document.createElement("span");
+            valve.className = "rx-folio__valve";
+            valve.textContent = `🚰 Llave abierta ${item.llave}`;
+            main.append(valve);
+        }
+
+        const side = document.createElement("span");
+        side.className = "rx-folio__side";
+        const volume = document.createElement("b");
+        volume.textContent = `${Number(item.demanda_m3).toLocaleString("es-MX", { maximumFractionDigits: 0 })} m³`;
+        const tag = document.createElement("span");
+        tag.className = `rx-folio__tag ${item.presion}`;
+        tag.textContent = `presión ${item.presion}`;
+        side.append(volume, tag);
+
+        option.append(radio, main, side);
+        box.append(option);
+    });
+}
+
+function updateModeTexts() {
+    const count = todaysForecasts.length;
+    setText("#rx-mode-all", count
+        ? `${count} tandeo${count === 1 ? "" : "s"} de hoy en un solo mensaje`
+        : "Hoy no has generado pronósticos");
+    const oneLabel = $("#rx-mode-one-label");
+    const oneInput = oneLabel?.querySelector("input");
+    if (oneInput) oneInput.disabled = count === 0;
+    if (oneLabel) oneLabel.classList.toggle("is-disabled", count === 0);
+    setText("#rx-mode-one", count ? "Escoge el tandeo que quieres mandar" : "Genera un pronóstico primero");
+
+    const single = reportMode() === "uno" && selectedFolio;
+    const button = reportButton.querySelector("span");
+    if (button) button.textContent = single ? `Enviar tandeo #${selectedFolio}` : "Enviar reporte de hoy";
+    const check = $("#rx-check-folios");
+    if (check && single) {
+        check.classList.add("is-ok");
+        check.classList.remove("is-warn");
+        const chosen = todaysForecasts.find((item) => item.id === selectedFolio);
+        check.textContent = chosen && chosen.llave
+            ? `Solo el folio #${selectedFolio} con su tiempo de llave (${chosen.llave})`
+            : `Solo el folio #${selectedFolio}`;
+    }
+}
+
 async function loadPreview() {
     try {
-        const response = await fetch("/portal-api/reporte/vista-previa/");
+        const single = reportMode() === "uno" && selectedFolio;
+        const url = single
+            ? `/portal-api/reporte/vista-previa/?folio=${encodeURIComponent(selectedFolio)}`
+            : "/portal-api/reporte/vista-previa/";
+        const response = await fetch(url);
         const data = await response.json();
         if (!response.ok) throw new Error(data.detalle || "No se pudo preparar el reporte.");
         previewText = data.texto;
+        todaysForecasts = data.pronosticos || [];
         showForecastCount(data.pronosticos_hoy);
         showBoss(data.jefe);
+        renderFolios();
+        updateModeTexts();
         if (data.jefe) {
             reportButton.disabled = false;
         } else {
@@ -116,6 +207,23 @@ async function loadPreview() {
         reportButton.disabled = true;
     }
 }
+
+// Todos los tandeos o uno solo.
+document.querySelectorAll('input[name="report-mode"]').forEach((input) => {
+    input.addEventListener("change", () => {
+        const box = $("#rx-folios");
+        if (reportMode() === "uno") {
+            if (!selectedFolio && todaysForecasts.length) {
+                selectedFolio = todaysForecasts[todaysForecasts.length - 1].id; // el más reciente
+            }
+            if (box) box.hidden = false;
+        } else {
+            selectedFolio = null;
+            if (box) box.hidden = true;
+        }
+        loadPreview();
+    });
+});
 
 // --- Comentarios rápidos ---------------------------------------------------
 document.querySelectorAll("[data-chip]").forEach((chip) => {
@@ -161,7 +269,10 @@ reportButton.addEventListener("click", async () => {
                 "X-CSRFToken": reportCsrf,
                 "X-H2O-Usuario": document.body.dataset.sessionUser || "",
             },
-            body: JSON.stringify({ comentario: reportComment.value.trim() }),
+            body: JSON.stringify({
+                comentario: reportComment.value.trim(),
+                folio: reportMode() === "uno" ? selectedFolio : null,
+            }),
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.detalle || "No se pudo enviar el reporte.");

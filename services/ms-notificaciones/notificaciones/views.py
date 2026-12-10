@@ -94,35 +94,85 @@ class HealthView(APIView):
 
 class ReportSerializer(serializers.Serializer):
     comentario = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    # Vacío = todos los tandeos de hoy; con número = solo ese folio.
+    folio = serializers.IntegerField(min_value=1, required=False, allow_null=True)
 
 
-def build_daily_report(token, comment=""):
-    """Reúne datos de ms-usuarios y ms-pronosticos y redacta el reporte."""
+class ForecastNotFound(Exception):
+    """El folio elegido no es del trabajador o no se generó hoy."""
+
+
+def forecast_choice(item):
+    """Lo que la pantalla necesita para elegir un tandeo."""
+    plan = (item.get("procedencia") or {}).get("valvula") or {}
+    return {
+        "id": item["id"],
+        "zona": item["zona"],
+        "fecha_objetivo": item["fecha_objetivo"],
+        "demanda_m3": item["demanda_m3"],
+        "presion": item["presion"],
+        "modo": item.get("modo"),
+        "llave": texts.valve_time(item),
+        "llave_minutos": plan.get("minutos"),
+        "creado": item.get("creado"),
+    }
+
+
+def build_daily_report(token, comment="", folio=None):
+    """Reúne datos de ms-usuarios y ms-pronosticos y redacta el reporte.
+
+    Sin folio se reportan todos los tandeos de hoy; con folio, solo ese.
+    """
     worker = clients.me(token)
     forecasts = clients.my_forecasts_today(token)
+    selected = forecasts
+    if folio:
+        selected = [item for item in forecasts if item["id"] == folio]
+        if not selected:
+            raise ForecastNotFound()
     try:
         boss = clients.my_boss(token)
         boss_error = None
     except clients.ServiceError as error:
         boss, boss_error = None, error.data.get("detalle", "No se encontró a tu jefe.")
     text = texts.daily_report(
-        worker=worker, forecasts=forecasts, today=timezone.localdate(), comment=comment
+        worker=worker,
+        forecasts=selected,
+        today=timezone.localdate(),
+        comment=comment,
+        single=bool(folio),
+        total_today=len(forecasts),
     )
-    return worker, forecasts, boss, boss_error, text
+    return worker, forecasts, selected, boss, boss_error, text
+
+
+FOLIO_NOT_FOUND = {"detalle": "Ese folio no es tuyo o no se generó hoy. Elige otro tandeo."}
 
 
 class DailyReportPreviewView(APIView):
     def get(self, request):
+        folio = request.query_params.get("folio") or None
+        if folio is not None and not str(folio).isdigit():
+            return Response(FOLIO_NOT_FOUND, status=status.HTTP_400_BAD_REQUEST)
         try:
-            _worker, forecasts, boss, boss_error, text = build_daily_report(
-                request.auth, request.query_params.get("comentario", "")
+            _worker, forecasts, _selected, boss, boss_error, text = build_daily_report(
+                request.auth,
+                request.query_params.get("comentario", ""),
+                int(folio) if folio else None,
             )
+        except ForecastNotFound:
+            return Response(FOLIO_NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
         except (clients.ServiceUnavailable, clients.ServiceError) as error:
             return service_error_response(error)
         return Response(
             {
                 "texto": text,
                 "pronosticos_hoy": len(forecasts),
+                "pronosticos": [
+                    forecast_choice(item)
+                    for item in sorted(forecasts, key=lambda forecast: forecast["id"])
+                ],
+                "seleccion": int(folio) if folio else "todos",
                 "jefe": boss,
                 "aviso_jefe": boss_error,
                 "whatsapp": waha.session_status()["estado"],
@@ -135,8 +185,13 @@ class DailyReportView(APIView):
         serializer = ReportSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         comment = serializer.validated_data.get("comentario", "").strip()
+        folio = serializer.validated_data.get("folio")
         try:
-            worker, forecasts, boss, boss_error, text = build_daily_report(request.auth, comment)
+            worker, _forecasts, forecasts, boss, boss_error, text = build_daily_report(
+                request.auth, comment, folio
+            )
+        except ForecastNotFound:
+            return Response(FOLIO_NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
         except (clients.ServiceUnavailable, clients.ServiceError) as error:
             return service_error_response(error)
         if boss is None:
@@ -161,7 +216,8 @@ class DailyReportView(APIView):
             client_ip=client_ip(request),
             description=(
                 f"Envió su reporte de hoy a {boss['nombre_completo']} "
-                f"({len(forecasts)} pronósticos) · {message.get_status_display()}."
+                + (f"(solo el folio #{folio})" if folio else f"({len(forecasts)} tandeos)")
+                + f" · {message.get_status_display()}."
             ),
             successful=message.status != Message.Status.FAILED,
             metadata={"message_id": message.pk, "forecasts": [item["id"] for item in forecasts]},

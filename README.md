@@ -57,7 +57,7 @@ Para apagarlo: doble clic en **`DETENER_H2OPTIMA.cmd`** (los datos se conservan)
 | --- | --- |
 | Pronóstico de demanda diaria de su colonia con XGBoost, intervalo de 95 % y presión de demanda. | Alta, edición, bloqueo y contraseñas de trabajadores, con región asignada. |
 | **Tiempo con la llave abierta** para entregar el volumen pronosticado, con animación y hora de cierre. | Pestaña **Reporte**: quién ya reportó hoy, mensaje directo y «zona del día» a cada trabajador. |
-| Pestaña **Reporte**: vista previa estilo WhatsApp y envío de su reporte de hoy al jefe. | Panel **WhatsApp**: vincular el celular con QR, progreso de reportes e historial tipo chat. |
+| Pestaña **Reporte**: manda al jefe **todos sus tandeos de hoy o solo uno**, con vista previa estilo WhatsApp. | Panel **WhatsApp**: vincular el celular con QR, progreso de reportes e historial tipo chat. |
 | Historial de sus mensajes con jefatura, agrupado por día. | Pronósticos del día, bitácora de actividad y detalle por trabajador. |
 
 ## Arquitectura
@@ -133,7 +133,7 @@ tiempo con la llave abierta  = demanda pronosticada (m³) ÷ caudal de la coloni
 
 | Mensaje | Dónde | Qué hace |
 | --- | --- | --- |
-| **Reporte de hoy** | Pestaña **Reporte** del trabajador | Vista previa dentro de un celular con formato de WhatsApp (nombre, región, fecha, folios del día, total y comentario con botones rápidos) y envío al WhatsApp de su jefe. |
+| **Reporte de hoy** | Pestaña **Reporte** del trabajador | Dos opciones: **Todos mis tandeos** (todos los folios del día con su tiempo de llave y el total) o **Elegir uno** (solo el tandeo que escoja, con demanda, rango, presión y tiempo de llave). Vista previa dentro de un celular con formato de WhatsApp, comentario con botones rápidos y envío al WhatsApp de su jefe. |
 | **Reporte del equipo** | Pestaña **Reporte** del jefe (sin salir del panel de operador) | Tarjeta por trabajador: si ya reportó hoy, su último mensaje, **Mandar mensaje** y **Avisar zona del día**. |
 | **Zona del día** | Pestaña Reporte del jefe o Jefatura → Personal → *Ver y editar* | El jefe elige la zona, el día e indicaciones; se envía al trabajador y, si se marca, se asigna como su región. |
 | **Mensaje directo** | Pestaña Reporte del jefe o ficha del trabajador | Texto libre al WhatsApp registrado del trabajador. |
@@ -313,8 +313,8 @@ Todas las rutas (excepto `health` y `login`) requieren `Authorization: Bearer <t
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| `GET` | `reporte-diario/vista-previa/` | Texto del reporte de hoy sin enviarlo |
-| `POST` | `reporte-diario/` | Envía el reporte de hoy al WhatsApp del jefe |
+| `GET` | `reporte-diario/vista-previa/?folio=` | Texto del reporte sin enviarlo y lista de tandeos de hoy para elegir |
+| `POST` | `reporte-diario/` | `{comentario, folio?}` → envía todos los tandeos de hoy, o solo `folio`, al WhatsApp del jefe |
 | `POST` | `zona-del-dia/` | `{trabajador, zona, fecha, nota}` → avisa al trabajador · jefe |
 | `POST` | `mensaje-directo/` | `{trabajador, texto}` → mensaje libre al WhatsApp del trabajador · jefe |
 | `GET` | `mensajes/` · `resumen/` | Historial y reportes recibidos hoy |
@@ -351,7 +351,7 @@ python manage.py test --settings=config.settings_test
 | ms-usuarios | 19 |
 | ms-zonas | 9 |
 | ms-pronosticos | 11 |
-| ms-notificaciones | 14 |
+| ms-notificaciones | 19 |
 | web | 24 |
 | ms-ia | 12 |
 
@@ -380,7 +380,6 @@ Las reglas completas están en [CONTRIBUTING.md](CONTRIBUTING.md).
 
 - Mejorar el modelo de machine learning y versionarlo en `ms-ia`.
 - Avisos automáticos por WhatsApp ante presión alta o fugas.
-- Incluir el tiempo con la llave abierta en el reporte de WhatsApp del trabajador.
 - Registrar el caudal medido de cada colonia para no depender solo del historial.
 - Optimizador del plan de tandeo con restricciones hidráulicas.
 - Cambio obligatorio de contraseña en el primer acceso.

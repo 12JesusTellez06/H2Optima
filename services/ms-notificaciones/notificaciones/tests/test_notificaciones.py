@@ -28,6 +28,9 @@ FORECASTS = [
         "demanda_m3": 1496.6,
         "presion": "media",
         "modo": "automatico",
+        "inferior_m3": 1410.0,
+        "superior_m3": 1583.0,
+        "procedencia": {"valvula": {"minutos": 643, "caudal_lps": 26.1}},
     },
     {
         "id": 13,
@@ -62,6 +65,26 @@ class TextTests(APITestCase):
         self.assertIn("2,817 m³", text)
         self.assertIn("Fuga en calle Hidalgo", text)
 
+    def test_single_tandeo_report_has_details_and_valve_time(self):
+        text = texts.daily_report(
+            worker=WORKER,
+            forecasts=[FORECASTS[0]],
+            today=date(2026, 12, 8),
+            single=True,
+            total_today=2,
+        )
+        self.assertIn("Reporte de tandeo", text)
+        self.assertIn("*Tandeo · Folio #12*", text)
+        self.assertIn("Llave abierta: *10 h 43 min* (26.1 L/s)", text)
+        self.assertIn("1,410 – 1,583 m³", text)
+        self.assertIn("Hoy generó 2 tandeos", text)
+        self.assertNotIn("Folio #13", text)
+
+    def test_all_tandeos_list_valve_time_when_available(self):
+        text = texts.daily_report(worker=WORKER, forecasts=FORECASTS, today=date(2026, 12, 8))
+        self.assertIn("Tandeos de hoy: 2", text)
+        self.assertIn("🚰 Llave abierta: 10 h 43 min", text)
+
     def test_zone_message_greets_worker_by_first_name(self):
         text = texts.zone_of_the_day(
             worker=WORKER,
@@ -88,6 +111,38 @@ class DailyReportTests(APITestCase):
         self.assertEqual(result.data["pronosticos_hoy"], 2)
         self.assertEqual(result.data["jefe"]["id"], 1)
         self.assertEqual(Message.objects.count(), 0)
+
+    @patch("notificaciones.clients.my_boss", return_value=BOSS)
+    def test_preview_lists_tandeos_to_choose_and_can_show_one(self, boss, me, forecasts, activity):
+        result = self.client.get("/api/notificaciones/reporte-diario/vista-previa/?folio=12")
+        self.assertEqual(result.status_code, 200, result.content)
+        self.assertEqual([item["id"] for item in result.data["pronosticos"]], [12, 13])
+        self.assertEqual(result.data["pronosticos"][0]["llave"], "10 h 43 min")
+        self.assertEqual(result.data["seleccion"], 12)
+        self.assertIn("Folio #12", result.data["texto"])
+        self.assertNotIn("Folio #13", result.data["texto"])
+
+    @patch("notificaciones.clients.my_boss", return_value=BOSS)
+    def test_report_can_send_only_one_tandeo(self, boss, me, forecasts, activity):
+        result = self.client.post(
+            "/api/notificaciones/reporte-diario/", {"folio": 13}, format="json"
+        )
+        self.assertEqual(result.status_code, 201, result.content)
+        message = Message.objects.get()
+        self.assertIn("Folio #13", message.text)
+        self.assertNotIn("Folio #12", message.text)
+        self.assertIn("solo el folio #13", activity.call_args.kwargs["description"])
+        self.assertEqual(activity.call_args.kwargs["metadata"]["forecasts"], [13])
+
+    @patch("notificaciones.clients.my_boss", return_value=BOSS)
+    def test_folio_from_someone_else_or_other_day_is_rejected(self, boss, me, forecasts, activity):
+        result = self.client.post(
+            "/api/notificaciones/reporte-diario/", {"folio": 99}, format="json"
+        )
+        self.assertEqual(result.status_code, 404)
+        self.assertEqual(Message.objects.count(), 0)
+        preview = self.client.get("/api/notificaciones/reporte-diario/vista-previa/?folio=abc")
+        self.assertEqual(preview.status_code, 400)
 
     @patch("notificaciones.clients.my_boss", return_value=BOSS)
     def test_report_is_simulated_without_whatsapp(self, boss, me, forecasts, activity):

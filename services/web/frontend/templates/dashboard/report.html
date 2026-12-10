@@ -206,6 +206,23 @@
                     <div class="rx-done-banner"><span>✓</span><p><strong>Ya mandaste tu reporte de hoy a las {{ report_today.creado|time:"H:i" }}.</strong> Si hubo cambios puedes enviar otro; tu jefe recibirá el más reciente.</p></div>
                     {% endif %}
 
+                    <fieldset class="rx-field rx-mode-field">
+                        <legend class="rx-field__label"><span>¿Qué quieres reportar?</span></legend>
+                        <div class="rx-mode" role="radiogroup">
+                            <label class="rx-mode__opt">
+                                <input type="radio" name="report-mode" value="todos" checked>
+                                <span class="rx-mode__icon" aria-hidden="true">📋</span>
+                                <span class="rx-mode__text"><b>Todos mis tandeos</b><small id="rx-mode-all">Los pronósticos que generaste hoy</small></span>
+                            </label>
+                            <label class="rx-mode__opt" id="rx-mode-one-label">
+                                <input type="radio" name="report-mode" value="uno">
+                                <span class="rx-mode__icon" aria-hidden="true">🎯</span>
+                                <span class="rx-mode__text"><b>Elegir uno</b><small id="rx-mode-one">Solo el tandeo que escojas</small></span>
+                            </label>
+                        </div>
+                        <div class="rx-folios" id="rx-folios" role="radiogroup" aria-label="Tandeos de hoy" hidden></div>
+                    </fieldset>
+
                     <div class="rx-field">
                         <div class="rx-field__label"><label for="report-comment">Comentario para tu jefe</label><span id="report-counter">0/500</span></div>
                         <div class="rx-chips" aria-label="Comentarios rápidos">
