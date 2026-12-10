@@ -8,6 +8,7 @@ const reportComment = $("#report-comment");
 const reportStatus = $("#report-status");
 const reportCounter = $("#report-counter");
 const reportCsrf = document.querySelector("meta[name='csrf-token']")?.content;
+const reportBase = document.body.dataset.basePath || ""; // /c/N si es otra cuenta
 
 let previewText = "";
 let todaysForecasts = [];
@@ -184,8 +185,8 @@ async function loadPreview() {
     try {
         const single = reportMode() === "uno" && selectedFolio;
         const url = single
-            ? `/portal-api/reporte/vista-previa/?folio=${encodeURIComponent(selectedFolio)}`
-            : "/portal-api/reporte/vista-previa/";
+            ? `${reportBase}/portal-api/reporte/vista-previa/?folio=${encodeURIComponent(selectedFolio)}`
+            : reportBase + "/portal-api/reporte/vista-previa/";
         const response = await fetch(url);
         const data = await response.json();
         if (!response.ok) throw new Error(data.detalle || "No se pudo preparar el reporte.");
@@ -262,7 +263,7 @@ reportButton.addEventListener("click", async () => {
     reportButton.classList.add("is-loading");
     setStatus("Enviando por WhatsApp…");
     try {
-        const response = await fetch("/portal-api/reporte/", {
+        const response = await fetch(reportBase + "/portal-api/reporte/", {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",

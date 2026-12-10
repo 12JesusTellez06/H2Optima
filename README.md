@@ -170,10 +170,12 @@ tiempo con la llave abierta  = demanda pronosticada (m³) ÷ caudal de la coloni
 - Bloquear una cuenta es inmediato: el portal consulta `ms-usuarios` en cada página.
 - El token nunca llega al JavaScript del navegador: vive en una cookie firmada `HttpOnly`.
 - Las contraseñas se guardan con el hash de Django y nunca aparecen en la bitácora.
-- **Una sesión por dirección del navegador.** Si en otra pestaña se entra con otra cuenta, la
-  pestaña anterior se detiene y avisa; el servidor rechaza (409) lo que intente enviar con la
-  cuenta equivocada. Para tener **operador y jefe abiertos a la vez** se usan dos direcciones:
-  `127.0.0.1:8080` y `localhost:8080`.
+- **Varias cuentas abiertas a la vez en el mismo navegador.** El botón **+ Otra cuenta**
+  (y la liga del acceso) abre una pestaña en `/c/1/`, `/c/2/`… con su propia cookie de sesión
+  (`portal/slots.py`), así jefe y operador pueden estar abiertos al mismo tiempo en cualquier
+  dirección, también en la página publicada en Render. Si en la misma pestaña-lugar se entra
+  con otra cuenta, la pestaña anterior se detiene y avisa; el servidor rechaza (409) lo que
+  intente enviar con la cuenta equivocada.
 - CSS y JS llevan `?v=<huella del contenido>`, así el navegador siempre carga la versión nueva.
 
 ## Estructura del repositorio
@@ -370,11 +372,11 @@ python manage.py test --settings=config.settings_test
 
 | Servicio | Pruebas |
 | --- | ---: |
-| ms-usuarios | 19 |
+| ms-usuarios | 20 |
 | ms-zonas | 9 |
 | ms-pronosticos | 11 |
 | ms-notificaciones | 19 |
-| web | 24 |
+| web | 28 |
 | ms-ia | 12 |
 
 GitHub Actions ejecuta las pruebas de los seis servicios, `ruff` y la

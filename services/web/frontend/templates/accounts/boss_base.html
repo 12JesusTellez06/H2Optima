@@ -31,6 +31,7 @@
         </nav>
         <div class="sidebar-foot">
             <a href="{% url 'dashboard:forecast' %}">Ir al sistema operativo <span>→</span></a>
+            {% if other_account_url %}<a href="{{ other_account_url }}" target="_blank" rel="noopener" title="Abre otra cuenta (por ejemplo, el operador) en una pestaña nueva sin cerrar esta">Abrir otra cuenta <span>+</span></a>{% endif %}
             <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit">Cerrar sesión</button></form>
         </div>
     </aside>

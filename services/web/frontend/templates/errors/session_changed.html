@@ -14,7 +14,7 @@
         <p class="eyebrow">Cambio de cuenta detectado</p>
         <h1>No se envió nada</h1>
         <p>{{ message }}</p>
-        <a class="history-action" href="/">Continuar como {{ current.nombre_completo|default:current.email }}</a>
+        <a class="history-action" href="{% url 'dashboard:home' %}">Continuar como {{ current.nombre_completo|default:current.email }}</a>
     </main>
 </body>
 </html>

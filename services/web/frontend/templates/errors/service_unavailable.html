@@ -15,7 +15,7 @@
         <h1>Un servicio no está respondiendo</h1>
         <p>{{ message }}</p>
         <p>Revisa en Docker Desktop que el contenedor <strong>{{ service }}</strong> esté en verde o ejecuta <code>docker compose ps</code>.</p>
-        <a class="history-action" href="/">Reintentar</a>
+        <a class="history-action" href="{% url 'dashboard:home' %}">Reintentar</a>
     </main>
 </body>
 </html>

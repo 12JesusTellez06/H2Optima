@@ -1,3 +1,5 @@
+// Prefijo de la pestaña (/c/N cuando hay otra cuenta abierta a la vez).
+const dashBase = document.body.dataset.basePath || "";
 const form = document.querySelector("#prediction-form");
 const button = document.querySelector("#predict-button");
 const modelChip = document.querySelector("#model-chip");
@@ -39,7 +41,7 @@ updateCaptureMode();
 
 async function loadModelStatus() {
     try {
-        const response = await fetch("/portal-api/modelo/");
+        const response = await fetch(dashBase + "/portal-api/modelo/");
         const data = await response.json();
         if (!response.ok || !data.disponible) throw new Error(data.detalle || "Modelo no disponible");
         modelChip.innerHTML = "<i></i> Modelo en línea";
@@ -244,7 +246,7 @@ form.addEventListener("submit", async (event) => {
     button.querySelector("span").textContent = "Reuniendo variables…";
     try {
         const payload = Object.fromEntries(new FormData(form));
-        const response = await fetch("/portal-api/demanda/", {
+        const response = await fetch(dashBase + "/portal-api/demanda/", {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",

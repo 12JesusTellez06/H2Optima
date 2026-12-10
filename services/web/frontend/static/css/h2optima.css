@@ -49,6 +49,8 @@ nav a:hover, nav .nav-active { color: var(--white); }
 .topbar-actions .status-chip { justify-self: auto; }
 .operator-chip { max-width: 130px; overflow: hidden; padding: 8px 10px; border: 1px solid rgba(255,255,255,.18); border-radius: 999px; color: rgba(255,255,255,.85); background: rgba(5,29,42,.38); font-size: .72rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .logout-form { margin: 0; padding: 0; }
+.other-account-link { padding: 8px 11px; border: 1px dashed rgba(255,255,255,.34); border-radius: 999px; color: white; font-size: .7rem; font-weight: 800; text-decoration: none; white-space: nowrap; }
+.other-account-link:hover { color: var(--navy); background: white; }
 .logout-form button { padding: 8px 11px; border: 1px solid rgba(255,255,255,.24); border-radius: 999px; color: white; background: transparent; font-size: .7rem; font-weight: 800; cursor: pointer; }
 .logout-form button:hover { color: var(--navy); background: white; }
 

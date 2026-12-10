@@ -31,7 +31,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
-    "django.contrib.sessions.middleware.SessionMiddleware",
+    "portal.slots.AccountSlotMiddleware",
+    "portal.slots.SlotSessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -51,6 +52,7 @@ TEMPLATES = [
                 "django.template.context_processors.csrf",
                 "portal.context_processors.current_user",
                 "portal.context_processors.assets",
+                "portal.context_processors.account_slots",
             ],
         },
     }

@@ -51,8 +51,8 @@ def _account_changed(request, user, json_response):
     current = user.get("nombre_completo") or user.get("email") or "otra cuenta"
     message = (
         f"En otra pestaña se entró como {current}. No se envió nada para no usar "
-        "la cuenta equivocada. Vuelve a cargar la página o abre la otra cuenta en "
-        "otra dirección (localhost / 127.0.0.1)."
+        "la cuenta equivocada. Vuelve a cargar la página o usa «Otra cuenta» para "
+        "tener las dos abiertas al mismo tiempo."
     )
     if json_response or request.headers.get("X-H2O-Usuario"):
         return JsonResponse({"detalle": message, "cambio_de_cuenta": True}, status=409)

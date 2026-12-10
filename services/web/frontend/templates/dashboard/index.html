@@ -18,7 +18,7 @@
 </head>
 <body {% include "partials/session_attrs.html" %}>
     <header class="topbar">
-        <a class="brand" href="/" aria-label="Ir al inicio de H2Optima">
+        <a class="brand" href="{% url 'dashboard:home' %}" aria-label="Ir al inicio de H2Optima">
             <img src="{% static 'img/h2optima-logo.png' %}" alt="" width="52" height="52">
             <span><strong>H2Optima</strong><small>Inteligencia hídrica · Jiquilpan</small></span>
         </a>
@@ -27,6 +27,7 @@
             {% if current_user.rol == "jefe" %}<a class="boss-link" href="{% url 'accounts:boss_dashboard' %}">Panel de jefe</a>{% endif %}
             <div id="model-chip" class="status-chip status-loading"><i></i> Verificando modelo</div>
             <span class="operator-chip" title="{{ current_user.nombre_completo }}">{% if current_user.nombres %}{{ current_user.nombres }}{% elif current_user.rol == "jefe" %}Jefe{% else %}Operador{% endif %}</span>
+            {% if other_account_url %}<a class="other-account-link" href="{{ other_account_url }}" target="_blank" rel="noopener" title="Abre otra cuenta en una pestaña nueva sin cerrar esta">+ Otra cuenta</a>{% endif %}
             <form method="post" action="{% url 'accounts:logout' %}" class="logout-form">{% csrf_token %}<button type="submit">Salir</button></form>
         </div>
     </header>

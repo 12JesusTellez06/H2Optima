@@ -16,7 +16,7 @@ class ServiceUnavailableMiddleware:
     def process_exception(self, request, exception):
         if not isinstance(exception, ServiceUnavailable):
             return None
-        if request.path.startswith("/portal-api/"):
+        if request.path_info.startswith("/portal-api/"):
             return JsonResponse({"detalle": str(exception)}, status=503)
         return render(
             request,

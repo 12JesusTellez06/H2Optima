@@ -6,8 +6,9 @@
  * pestaña ya no es de la persona que la abrió.  En lugar de cambiar de
  * usuario sin avisar, se detiene la navegación y se muestra un aviso.
  *
- * Para tener jefe y operador abiertos a la vez se usan dos direcciones:
- * localhost:PUERTO y 127.0.0.1:PUERTO (cada una guarda su propia sesión).
+ * Para tener jefe y operador abiertos a la vez está «Otra cuenta»: abre una
+ * pestaña en /c/N/ con su propia sesión (ver portal/slots.py), en cualquier
+ * dirección: localhost, 127.0.0.1 o la página publicada en internet.
  */
 (function () {
     "use strict";
@@ -20,13 +21,9 @@
     const myRole = body.dataset.sessionRole === "jefe" ? "jefe" : "operador";
     const statusUrl = body.dataset.sessionUrl || "/cuenta/sesion/";
     const logoutUrl = body.dataset.logoutUrl || "/cuenta/cerrar-sesion/";
+    const basePath = body.dataset.basePath || "";
+    const otherAccountUrl = body.dataset.otherAccountUrl || "";
     let overlay = null;
-
-    function otherAddress() {
-        const port = window.location.port ? ":" + window.location.port : "";
-        const host = window.location.hostname === "127.0.0.1" ? "localhost" : "127.0.0.1";
-        return window.location.protocol + "//" + host + port;
-    }
 
     function csrfToken() {
         const meta = document.querySelector('meta[name="csrf-token"]');
@@ -58,21 +55,22 @@
             + "Para no mandar nada con la cuenta equivocada, H2Optima detuvo esta pestaña."));
 
         const tip = el("p", { class: "session-guard__tip" });
-        tip.appendChild(document.createTextNode("Para tener jefe y operador abiertos al mismo tiempo, abre uno en "));
-        tip.appendChild(el("strong", {}, window.location.host));
-        tip.appendChild(document.createTextNode(" y el otro en "));
-        tip.appendChild(el("strong", {}, otherAddress().replace(/^https?:\/\//, "")));
-        tip.appendChild(document.createTextNode(". Cada dirección guarda su propia sesión."));
+        tip.appendChild(document.createTextNode("Para tener jefe y operador abiertos al mismo tiempo, usa "));
+        tip.appendChild(el("strong", {}, "«+ Otra cuenta»"));
+        tip.appendChild(document.createTextNode(": abre una pestaña nueva con su propia sesión y esta no se cierra."));
         card.appendChild(tip);
 
         const actions = el("div", { class: "session-guard__actions" });
-        const openOther = el("a", {
-            class: "session-guard__primary",
-            href: otherAddress() + "/cuenta/acceso/",
-            target: "_blank",
-            rel: "noopener",
-        }, "Entrar como " + myName + " en " + otherAddress().replace(/^https?:\/\//, ""));
-        actions.appendChild(openOther);
+        let openOther = null;
+        if (otherAccountUrl) {
+            openOther = el("a", {
+                class: "session-guard__primary",
+                href: otherAccountUrl,
+                target: "_blank",
+                rel: "noopener",
+            }, "Entrar como " + myName + " en una pestaña nueva");
+            actions.appendChild(openOther);
+        }
 
         if (otherName) {
             const keep = el("button", { type: "button" }, "Seguir aquí como " + otherName);
@@ -89,7 +87,7 @@
 
         overlay.appendChild(card);
         document.body.appendChild(overlay);
-        openOther.focus();
+        (openOther || actions.querySelector("button")).focus();
     }
 
     async function currentSession() {
@@ -117,7 +115,7 @@
     // 1) Aviso inmediato cuando otra pestaña de esta misma dirección inicia sesión.
     let channel = null;
     if ("BroadcastChannel" in window) {
-        channel = new BroadcastChannel("h2optima-sesion");
+        channel = new BroadcastChannel("h2optima-sesion" + basePath);
         channel.addEventListener("message", (event) => {
             if (event.data && String(event.data.id) !== myId) stillMine();
         });

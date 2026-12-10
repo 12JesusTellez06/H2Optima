@@ -2,6 +2,8 @@ import hashlib
 
 from django.conf import settings
 
+from .slots import other_account_url
+
 
 def _asset_version():
     """Huella de los CSS/JS: cambia en cuanto cambia cualquier archivo.
@@ -28,3 +30,11 @@ def current_user(request):
 
 def assets(request):
     return {"asset_v": ASSET_VERSION}
+
+
+def account_slots(request):
+    """Prefijo de la pestaña (/c/N) y liga para abrir otra cuenta a la vez."""
+    return {
+        "h2o_base": getattr(request, "h2o_base", ""),
+        "other_account_url": other_account_url(request),
+    }

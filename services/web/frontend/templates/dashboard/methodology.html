@@ -24,6 +24,7 @@
             {% if current_user.rol == "jefe" %}<a class="boss-link" href="{% url 'accounts:boss_dashboard' %}">Panel de jefe</a>{% endif %}
             <div class="status-chip status-ready"><i></i> Proceso documentado</div>
             <span class="operator-chip" title="{{ current_user.nombre_completo }}">{% if current_user.nombres %}{{ current_user.nombres }}{% elif current_user.rol == "jefe" %}Jefe{% else %}Operador{% endif %}</span>
+            {% if other_account_url %}<a class="other-account-link" href="{{ other_account_url }}" target="_blank" rel="noopener" title="Abre otra cuenta en una pestaña nueva sin cerrar esta">+ Otra cuenta</a>{% endif %}
             <form method="post" action="{% url 'accounts:logout' %}" class="logout-form">{% csrf_token %}<button type="submit">Salir</button></form>
         </div>
     </header>

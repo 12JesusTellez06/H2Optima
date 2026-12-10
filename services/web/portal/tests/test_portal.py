@@ -629,3 +629,94 @@ class WhatsAppFormatTests(SimpleTestCase):
         self.assertEqual(whatsapp_plain("*Hola*\n_mundo_"), "Hola mundo")
         self.assertEqual(initials("Jose de Jesus Tellez Olloqui"), "JT")
         self.assertEqual(initials("Carlos Daniel Tellez Olloqui"), "CT")
+
+
+class PerTokenServices(FakeServices):
+    """Cada token es de una cuenta distinta (jefe u operador)."""
+
+    def __call__(self, method, url, headers=None, **kwargs):
+        token = (headers or {}).get("Authorization", "")
+        if token.endswith("jwt-jefe"):
+            self.user = BOSS
+        elif token.endswith("jwt-trabajador"):
+            self.user = WORKER
+        return super().__call__(method, url, headers=headers, **kwargs)
+
+    def login(self, payload):
+        self.user = BOSS if payload["rol"] == "jefe" else WORKER
+        status, data = super().login(payload)
+        if status == 200:
+            data["token"] = f"jwt-{payload['rol']}"
+        return status, data
+
+
+@override_settings(
+    USUARIOS_URL="http://ms-usuarios:8000",
+    ZONAS_URL="http://ms-zonas:8000",
+    PRONOSTICOS_URL="http://ms-pronosticos:8000",
+)
+class TwoAccountsAtOnceTests(SimpleTestCase):
+    """Jefe y operador abiertos a la vez en la misma dirección (/ y /c/N/)."""
+
+    def sign_in_at(self, services, base, role):
+        action = "boss_login" if role == "jefe" else "worker_login"
+        prefix = "boss" if role == "jefe" else "worker"
+        with patch("portal.api.requests.request", side_effect=services):
+            return self.client.post(
+                f"{base}/cuenta/acceso/",
+                {
+                    "action": action,
+                    f"{prefix}-username": "a@jiquilpan.gob.mx",
+                    f"{prefix}-password": "Correcta@",
+                },
+            )
+
+    def test_worker_and_boss_keep_their_own_session(self):
+        services = PerTokenServices()
+        first = self.sign_in_at(services, "", "trabajador")
+        self.assertRedirects(first, "/pronostico/", fetch_redirect_response=False)
+        second = self.sign_in_at(services, "/c/1", "jefe")
+        self.assertRedirects(second, "/c/1/cuenta/jefatura/", fetch_redirect_response=False)
+        self.assertIn("sessionid", self.client.cookies)
+        self.assertIn("sessionid_1", self.client.cookies)
+
+        self.assertEqual(self.client.get("/cuenta/sesion/").json()["id"], WORKER["id"])
+        self.assertEqual(self.client.get("/c/1/cuenta/sesion/").json()["id"], BOSS["id"])
+
+        with patch("portal.api.requests.request", side_effect=services):
+            boss_page = self.client.get("/c/1/cuenta/jefatura/")
+            worker_page = self.client.get("/pronostico/")
+        self.assertContains(boss_page, 'data-base-path="/c/1"')
+        self.assertContains(boss_page, 'href="/c/1/pronostico/"')
+        self.assertContains(boss_page, 'data-other-account-url="/c/2/cuenta/acceso/"')
+        self.assertContains(worker_page, 'data-base-path=""')
+        self.assertContains(worker_page, 'data-other-account-url="/c/2/cuenta/acceso/"')
+        self.assertContains(worker_page, "+ Otra cuenta")
+
+    def test_worker_report_from_main_tab_still_works_with_boss_open(self):
+        services = PerTokenServices()
+        self.sign_in_at(services, "", "trabajador")
+        self.sign_in_at(services, "/c/1", "jefe")
+        with patch("portal.api.requests.request", side_effect=services):
+            page = self.client.get("/reporte/", HTTP_X_H2O_USUARIO=str(WORKER["id"]))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, f'data-session-user="{WORKER["id"]}"')
+
+    def test_logout_in_one_place_keeps_the_other(self):
+        services = PerTokenServices()
+        self.sign_in_at(services, "", "trabajador")
+        self.sign_in_at(services, "/c/1", "jefe")
+        with patch("portal.api.requests.request", side_effect=services):
+            response = self.client.post("/c/1/cuenta/cerrar-sesion/")
+        self.assertRedirects(response, "/c/1/cuenta/acceso/", fetch_redirect_response=False)
+        self.assertEqual(self.client.get("/c/1/cuenta/sesion/").json().get("id"), None)
+        self.assertEqual(self.client.get("/cuenta/sesion/").json()["id"], WORKER["id"])
+
+    def test_place_without_session_goes_to_its_own_login(self):
+        self.assertRedirects(self.client.get("/c/3"), "/c/3/", fetch_redirect_response=False)
+        self.assertRedirects(
+            self.client.get("/c/3/"), "/c/3/cuenta/acceso/", fetch_redirect_response=False
+        )
+        page = self.client.get("/c/3/cuenta/acceso/")
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(self.client.get("/cuenta/acceso/").status_code, 200)
