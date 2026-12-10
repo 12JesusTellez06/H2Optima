@@ -63,6 +63,9 @@ DATABASES = {}
 SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
+# Cada inicio de sesión vive en su propia "ventana" (/c/N/): abrir otra cuenta
+# nunca cierra la de otra pestaña.  Ver portal/slots.py.
+H2O_SESION_POR_VENTANA = os.environ.get("H2O_SESION_POR_VENTANA", "true").lower() == "true"
 SESSION_COOKIE_AGE = int(os.environ.get("JWT_LIFETIME_MINUTES", "480")) * 60
 
 # Publicado en internet detrás de un proxy https (Render): confiar en el

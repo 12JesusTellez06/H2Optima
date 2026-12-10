@@ -42,6 +42,12 @@
                     <p>El trabajador entra al sistema operativo; el jefe accede al control de personal y la bitácora.</p>
                 </div>
 
+                {% if open_accounts %}
+                <div class="open-accounts" aria-label="Cuentas abiertas en este navegador">
+                    <p>Ya abiertas en este navegador</p>
+                    {% for account in open_accounts %}<a href="{{ account.url }}"><span><strong>{{ account.nombre }}</strong><small>{{ account.rol }}</small></span><b>Continuar →</b></a>{% endfor %}
+                </div>
+                {% endif %}
                 <div class="wrapper">
                     <div class="card-switch">
                         <label class="switch" for="access-toggle">
@@ -96,11 +102,10 @@
                         </div>
                     </div>
                 </div>
-                {% if other_account_url %}<p class="form-footnote dual-session-note">
-                    ¿Jefe y trabajador al mismo tiempo? Entra aquí con una cuenta y abre la otra en
-                    <a href="{{ other_account_url }}" target="_blank" rel="noopener">una pestaña nueva</a>:
-                    cada una guarda su propia sesión.
-                </p>{% endif %}
+                <p class="form-footnote dual-session-note">
+                    Puedes tener jefe y trabajador abiertos al mismo tiempo: cada inicio de sesión
+                    tiene su propia ventana y no cierra las demás.
+                </p>
             </div>
         </section>
     </main>

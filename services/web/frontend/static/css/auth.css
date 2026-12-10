@@ -112,3 +112,13 @@ button, input { font: inherit; }
     .surname-grid { grid-template-columns: 1fr; gap: 0; }
     .switch-label { font-size: .7rem; }
 }
+
+/* Cuentas ya abiertas en este navegador (cada una en su ventana /c/N/). */
+.open-accounts { display: grid; gap: 8px; margin: 0 0 18px; padding: 14px; border: 1px solid rgba(14, 116, 144, .18); border-radius: 16px; background: rgba(240, 253, 250, .75); }
+.open-accounts > p { margin: 0 0 2px; color: #0f766e; font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.open-accounts a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 12px; color: #0b2233; background: white; text-decoration: none; box-shadow: 0 1px 0 rgba(15, 23, 42, .06); }
+.open-accounts a:hover { box-shadow: 0 0 0 2px #14b8a6; }
+.open-accounts span { display: grid; min-width: 0; }
+.open-accounts strong { overflow: hidden; font-size: .9rem; text-overflow: ellipsis; white-space: nowrap; }
+.open-accounts small { color: #64748b; font-size: .74rem; }
+.open-accounts b { flex: none; color: #0f766e; font-size: .78rem; }

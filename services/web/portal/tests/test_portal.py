@@ -720,3 +720,58 @@ class TwoAccountsAtOnceTests(SimpleTestCase):
         page = self.client.get("/c/3/cuenta/acceso/")
         self.assertEqual(page.status_code, 200)
         self.assertEqual(self.client.get("/cuenta/acceso/").status_code, 200)
+
+
+@override_settings(
+    USUARIOS_URL="http://ms-usuarios:8000",
+    ZONAS_URL="http://ms-zonas:8000",
+    PRONOSTICOS_URL="http://ms-pronosticos:8000",
+    H2O_SESION_POR_VENTANA=True,
+)
+class EachWindowItsOwnSessionTests(SimpleTestCase):
+    """Como en internet: cada inicio de sesión abre su ventana y no cierra las demás."""
+
+    sign_in_at = TwoAccountsAtOnceTests.sign_in_at
+
+    def test_each_login_gets_its_own_window(self):
+        services = PerTokenServices()
+        worker = self.sign_in_at(services, "", "trabajador")
+        self.assertRedirects(worker, "/c/1/pronostico/", fetch_redirect_response=False)
+        boss = self.sign_in_at(services, "", "jefe")
+        self.assertRedirects(boss, "/c/2/cuenta/jefatura/", fetch_redirect_response=False)
+
+        self.assertEqual(self.client.get("/c/1/cuenta/sesion/").json()["id"], WORKER["id"])
+        self.assertEqual(self.client.get("/c/2/cuenta/sesion/").json()["id"], BOSS["id"])
+        self.assertIsNone(self.client.get("/cuenta/sesion/").json()["id"])
+
+        page = self.client.get("/cuenta/acceso/")
+        self.assertContains(page, "Ya abiertas en este navegador")
+        self.assertContains(page, 'href="/c/1/"')
+        self.assertContains(page, 'href="/c/2/"')
+        self.assertLess(len(self.client.cookies.output()), 8000)
+
+    def test_logout_in_one_window_keeps_the_others(self):
+        services = PerTokenServices()
+        self.sign_in_at(services, "", "trabajador")
+        self.sign_in_at(services, "", "jefe")
+        with patch("portal.api.requests.request", side_effect=services):
+            self.client.post("/c/2/cuenta/cerrar-sesion/")
+        self.assertIsNone(self.client.get("/c/2/cuenta/sesion/").json()["id"])
+        self.assertEqual(self.client.get("/c/1/cuenta/sesion/").json()["id"], WORKER["id"])
+        with patch("portal.api.requests.request", side_effect=services):
+            again = self.sign_in_at(services, "", "jefe")
+        self.assertRedirects(again, "/c/2/cuenta/jefatura/", fetch_redirect_response=False)
+
+    def test_login_inside_an_empty_window_stays_there(self):
+        services = PerTokenServices()
+        response = self.sign_in_at(services, "/c/5", "jefe")
+        self.assertRedirects(response, "/c/5/cuenta/jefatura/", fetch_redirect_response=False)
+
+    def test_other_account_link_opens_a_new_login(self):
+        services = PerTokenServices()
+        self.sign_in_at(services, "", "trabajador")
+        with patch("portal.api.requests.request", side_effect=services):
+            page = self.client.get("/c/1/pronostico/")
+        self.assertContains(page, 'data-other-account-url="/cuenta/acceso/?otra=1"')
+        login = self.client.get("/c/1/cuenta/acceso/?otra=1")
+        self.assertEqual(login.status_code, 200)

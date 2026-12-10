@@ -137,25 +137,111 @@ class SlotSessionMiddleware:
         return response
 
 
-def _slot_in_use(request, slot):
+def _store():
+    return import_module(settings.SESSION_ENGINE).SessionStore
+
+
+def _slot_session(request, slot):
+    """Datos de la sesión guardada en ese lugar, o {} si está libre."""
     value = request.COOKIES.get(cookie_name(slot))
     if not value:
-        return False
-    engine = import_module(settings.SESSION_ENGINE)
+        return {}
     try:
-        return bool(engine.SessionStore(value).get("token"))
+        store = _store()(value)
+        return (
+            {"token": store.get("token"), "usuario": store.get("usuario") or {}}
+            if store.get("token")
+            else {}
+        )
     except Exception:  # cookie vieja o alterada: el lugar está libre
-        return False
+        return {}
+
+
+def _slot_in_use(request, slot):
+    return bool(_slot_session(request, slot))
+
+
+def outer_prefix(request):
+    """Prefijo del sitio sin el /c/N de la pestaña actual."""
+    outer = request.META.get("SCRIPT_NAME", "")
+    current = slot_of(request)
+    if current:
+        outer = outer[: -len(f"/c/{current}")]
+    return outer.rstrip("/")
+
+
+def slot_prefix(request, slot):
+    return f"{outer_prefix(request)}/c/{slot}" if slot else outer_prefix(request)
+
+
+def per_window():
+    """Cada inicio de sesión abre su propio lugar (ventanas independientes)."""
+    return getattr(settings, "H2O_SESION_POR_VENTANA", False)
+
+
+def open_accounts(request):
+    """Cuentas abiertas en este navegador, para "Continuar como ..."."""
+    accounts = []
+    for slot in range(0, MAX_SLOT + 1):
+        data = _slot_session(request, slot)
+        if data and slot != slot_of(request):
+            user = data["usuario"]
+            accounts.append(
+                {
+                    "url": slot_prefix(request, slot) + "/",
+                    "nombre": user.get("nombre_completo") or user.get("email") or "Cuenta",
+                    "rol": "Jefatura" if user.get("rol") == "jefe" else "Operador",
+                }
+            )
+    return accounts
+
+
+def slot_for_login(request, user):
+    """Lugar donde guardar la sesión que se acaba de iniciar.
+
+    - En /c/N/ libre: ahí mismo.
+    - Si no: el primer lugar libre (1-9) o el que ya tenía esa misma cuenta.
+      Así iniciar sesión en una ventana nunca cierra la de otra ventana.
+    Devuelve None si las 9 están ocupadas por otras cuentas.
+    """
+    current = slot_of(request)
+    if current and not request.session.get("token"):
+        return current
+    same_account = None
+    for slot in range(1, MAX_SLOT + 1):
+        data = _slot_session(request, slot)
+        if not data:
+            return slot
+        if same_account is None and data["usuario"].get("id") == user.get("id"):
+            same_account = slot
+    return same_account
+
+
+def save_session_in_slot(request, response, slot, values):
+    """Guarda una sesión nueva en la cookie de otro lugar."""
+    store = _store()()
+    for key, value in values.items():
+        store[key] = value
+    store.save()
+    response.set_cookie(
+        cookie_name(slot),
+        store.session_key,
+        max_age=store.get_expiry_age(),
+        domain=settings.SESSION_COOKIE_DOMAIN,
+        path=settings.SESSION_COOKIE_PATH,
+        secure=settings.SESSION_COOKIE_SECURE or None,
+        httponly=settings.SESSION_COOKIE_HTTPONLY or None,
+        samesite=settings.SESSION_COOKIE_SAMESITE,
+    )
+    return response
 
 
 def other_account_url(request):
-    """Liga de acceso en el primer lugar libre (para abrir otra cuenta)."""
+    """Liga para abrir otra cuenta sin cerrar la de esta pestaña."""
+    if per_window():
+        return outer_prefix(request) + "/cuenta/acceso/?otra=1"
     current = slot_of(request)
     for slot in range(0, MAX_SLOT + 1):
         if slot != current and not _slot_in_use(request, slot):
-            prefix = f"/c/{slot}" if slot else ""
-            outer = request.META.get("SCRIPT_NAME", "")
-            if current:
-                outer = outer[: -len(f"/c/{current}")]
-            return f"{outer.rstrip('/')}{prefix}/cuenta/acceso/"
+            return f"{slot_prefix(request, slot)}/cuenta/acceso/"
     return ""

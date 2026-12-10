@@ -114,17 +114,34 @@ def session_status():
 
 
 def start_session():
-    """Crea (o vuelve a arrancar) la sesión para que WAHA muestre el QR."""
+    """Crea, arranca o reinicia la sesión para que WAHA muestre un QR nuevo.
+
+    Si nadie escanea a tiempo, WAHA deja la sesión en FAILED o STOPPED y ya
+    no genera QR; por eso en esos casos se reinicia en lugar de solo
+    "arrancarla" (que WAHA ignora si la sesión ya existe).
+    """
     session = settings.WAHA_SESSION
     try:
-        response = requests.post(
-            _url("/api/sessions"),
-            json={"name": session, "start": True},
-            headers=_headers(),
-            timeout=15,
-        )
-        if response.status_code in (409, 422):
-            requests.post(_url(f"/api/sessions/{session}/start"), headers=_headers(), timeout=15)
+        current = requests.get(_url(f"/api/sessions/{session}"), headers=_headers(), timeout=8)
+        if current.status_code == 404:
+            requests.post(
+                _url("/api/sessions"),
+                json={"name": session, "start": True},
+                headers=_headers(),
+                timeout=15,
+            )
+        elif current.status_code < 300:
+            status = (current.json() or {}).get("status", "")
+            if status in ("WORKING", "SCAN_QR_CODE", "STARTING"):
+                return session_status()
+            action = "start" if status == "STOPPED" else "restart"
+            started = requests.post(
+                _url(f"/api/sessions/{session}/{action}"), headers=_headers(), timeout=15
+            )
+            if started.status_code >= 300 and action == "start":
+                requests.post(
+                    _url(f"/api/sessions/{session}/restart"), headers=_headers(), timeout=15
+                )
     except requests.RequestException as error:
         raise WhatsAppError("No se pudo conectar con WAHA.") from error
     return session_status()

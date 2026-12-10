@@ -3,6 +3,7 @@ from datetime import timedelta
 
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import get_script_prefix, reverse, set_script_prefix
 from django.utils import timezone
 from django.utils.formats import date_format
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -18,6 +19,14 @@ from .forms import (
     WorkerForm,
     ZoneOfTheDayForm,
 )
+from .slots import (
+    open_accounts,
+    per_window,
+    save_session_in_slot,
+    slot_for_login,
+    slot_of,
+    slot_prefix,
+)
 
 # ---------------------------------------------------------------- acceso
 
@@ -31,8 +40,25 @@ def home(request):
     )
 
 
+def _login_in_other_slot(request, slot, data):
+    """Inicia la sesión en /c/N/ sin tocar la sesión de esta pestaña."""
+    previous = get_script_prefix()
+    set_script_prefix(slot_prefix(request, slot) + "/")
+    try:
+        target = reverse(
+            "accounts:boss_dashboard" if data["destino"] == "jefatura" else "dashboard:forecast"
+        )
+    finally:
+        set_script_prefix(previous)
+    response = redirect(target)
+    return save_session_in_slot(
+        request, response, slot, {"token": data["token"], "usuario": data["usuario"]}
+    )
+
+
 def access(request):
-    if request.method == "GET" and request.session.get("token"):
+    another = request.GET.get("otra") == "1"
+    if request.method == "GET" and request.session.get("token") and not another:
         return home(request)
 
     active_panel = "worker"
@@ -54,17 +80,29 @@ def access(request):
             except api.ApiError as error:
                 form.add_error(None, error.message)
             else:
-                start_session(request, data)
-                next_url = request.GET.get("next", "")
-                if next_url and url_has_allowed_host_and_scheme(
-                    next_url, allowed_hosts={request.get_host()}
-                ):
-                    return redirect(next_url)
-                return redirect(
-                    "accounts:boss_dashboard"
-                    if data["destino"] == "jefatura"
-                    else "dashboard:forecast"
-                )
+                slot = slot_of(request)
+                if per_window() or request.session.get("token"):
+                    slot = slot_for_login(request, data["usuario"])
+                if slot is None:
+                    form.add_error(
+                        None,
+                        "Ya hay 9 cuentas abiertas en este navegador. Cierra alguna con "
+                        "«Salir» y vuelve a intentar.",
+                    )
+                elif slot != slot_of(request):
+                    return _login_in_other_slot(request, slot, data)
+                else:
+                    start_session(request, data)
+                    next_url = request.GET.get("next", "")
+                    if next_url and url_has_allowed_host_and_scheme(
+                        next_url, allowed_hosts={request.get_host()}
+                    ):
+                        return redirect(next_url)
+                    return redirect(
+                        "accounts:boss_dashboard"
+                        if data["destino"] == "jefatura"
+                        else "dashboard:forecast"
+                    )
         if is_boss:
             boss_form = form
         else:
@@ -77,6 +115,7 @@ def access(request):
             "active_panel": active_panel,
             "worker_login_form": worker_form,
             "boss_login_form": boss_form,
+            "open_accounts": open_accounts(request),
         },
     )
 

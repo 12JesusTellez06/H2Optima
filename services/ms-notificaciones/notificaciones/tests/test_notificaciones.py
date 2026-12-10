@@ -2,11 +2,11 @@ from datetime import date, timedelta
 from unittest.mock import MagicMock, patch
 
 import requests
-from django.test import override_settings
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from notificaciones import clients, texts
+from notificaciones import clients, texts, waha
 from notificaciones.models import Message
 
 from .tokens import make_token
@@ -312,3 +312,41 @@ class DirectMessageTests(APITestCase):
         self.assertEqual(result.status_code, 502)
         self.assertIn("escanea el QR", result.data["detalle"])
         self.assertEqual(Message.objects.get().status, "fallido")
+
+
+class StartSessionTests(TestCase):
+    """El QR vuelve a salir aunque la sesión anterior se haya quedado en FAILED."""
+
+    def run_start(self, first_status):
+        statuses = [first_status, "STARTING"]
+
+        def fake_get(url, **kwargs):
+            status = statuses.pop(0) if statuses else "SCAN_QR_CODE"
+            if status is None:
+                return response(404, {})
+            return response(200, {"status": status})
+
+        with (
+            override_settings(NOTIF_MODO="waha", WAHA_URL="http://waha:3000"),
+            patch("notificaciones.waha.requests.get", side_effect=fake_get),
+            patch("notificaciones.waha.requests.post", return_value=response(201, {})) as post,
+        ):
+            result = waha.start_session()
+        return result, [call.args[0] for call in post.call_args_list]
+
+    def test_failed_session_is_restarted(self):
+        result, urls = self.run_start("FAILED")
+        self.assertEqual(urls, ["http://waha:3000/api/sessions/default/restart"])
+        self.assertEqual(result["estado"], "STARTING")
+
+    def test_stopped_session_is_started(self):
+        _, urls = self.run_start("STOPPED")
+        self.assertEqual(urls, ["http://waha:3000/api/sessions/default/start"])
+
+    def test_missing_session_is_created(self):
+        _, urls = self.run_start(None)
+        self.assertEqual(urls, ["http://waha:3000/api/sessions"])
+
+    def test_session_waiting_for_qr_is_left_alone(self):
+        _, urls = self.run_start("SCAN_QR_CODE")
+        self.assertEqual(urls, [])
