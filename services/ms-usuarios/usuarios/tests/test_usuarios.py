@@ -1,7 +1,9 @@
 import re
+from io import StringIO
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.test import TestCase
 from rest_framework.test import APITestCase
 
 from usuarios.credentials import (
@@ -284,3 +286,23 @@ class WorkerWhatsAppEndpointTests(BaseUsersTest):
         self.assertEqual(
             self.client.patch(url, {"whatsapp": "3531112233"}, format="json").status_code, 403
         )
+
+
+class DemoAccountsCommandTests(TestCase):
+    """Cuentas de la versión publicada en Render (seed_demo_accounts)."""
+
+    def test_creates_boss_and_worker_once_with_demo_password(self):
+        from django.core.management import call_command
+
+        with patch.dict("os.environ", {"DEMO_PASSWORD": "Demo@2026"}):
+            call_command("seed_demo_accounts", stdout=StringIO())
+            call_command("seed_demo_accounts", stdout=StringIO())
+        users = get_user_model().objects
+        boss = users.get(username="jefe@jiquilpan.gob.mx")
+        worker = users.get(username="operador@jiquilpan.gob.mx")
+        self.assertTrue(boss.is_staff)
+        self.assertTrue(boss.check_password("Demo@2026"))
+        self.assertTrue(worker.check_password("Demo@2026"))
+        self.assertEqual(worker.operator_profile.zone_code, "JIQ-ARB")
+        self.assertEqual(boss.whatsapp_contact.number, "523530000000")
+        self.assertEqual(users.count(), 2)

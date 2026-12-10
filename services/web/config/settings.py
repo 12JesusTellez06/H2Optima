@@ -63,6 +63,13 @@ SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = int(os.environ.get("JWT_LIFETIME_MINUTES", "480")) * 60
 
+# Publicado en internet detrás de un proxy https (Render): confiar en el
+# encabezado X-Forwarded-Proto y mandar las cookies solo por https.
+if os.environ.get("BEHIND_HTTPS_PROXY", "").lower() == "true":
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+
 LANGUAGE_CODE = "es-mx"
 TIME_ZONE = os.environ.get("TIME_ZONE", "America/Mexico_City")
 USE_I18N = True

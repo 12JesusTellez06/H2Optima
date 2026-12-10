@@ -51,6 +51,25 @@ proyecto **no controla válvulas ni sustituye decisiones del organismo operador*
 
 Para apagarlo: doble clic en **`DETENER_H2OPTIMA.cmd`** (los datos se conservan).
 
+## Verlo en internet (Render, gratis)
+
+H2Optima también se puede publicar gratis en [Render](https://render.com) con el archivo
+[`render.yaml`](render.yaml):
+
+1. Abre <https://render.com/deploy?repo=https://github.com/12JesusTellez06/H2Optima> y entra con tu cuenta de GitHub.
+2. Escribe la contraseña que tendrán las cuentas de demostración (`DEMO_PASSWORD`) y pulsa **Deploy Blueprint**.
+3. Render construye dos servicios gratuitos (unos 10 minutos la primera vez):
+   - `h2optima-jiquilpan`: portal y microservicios en un contenedor (`deploy/render/Dockerfile.app`);
+   - `h2optima-jiquilpan-ia`: el modelo XGBoost (`deploy/render/Dockerfile.ia`).
+4. Entra a la dirección de `h2optima-jiquilpan` (termina en `.onrender.com`) con:
+   - jefe: `jefe@jiquilpan.gob.mx`
+   - operador: `operador@jiquilpan.gob.mx` (región Arboledas)
+
+Diferencias con la versión local: en el plan gratuito el servicio se duerme tras 15 minutos sin
+visitas y tarda alrededor de un minuto en despertar; cada microservicio usa SQLite en lugar de
+PostgreSQL, así que los datos vuelven al estado inicial al despertar; y WhatsApp funciona en modo
+simulado (los mensajes se guardan pero no salen).
+
 ## Funciones principales
 
 | Para el trabajador (operador) | Para el jefe (jefatura) |

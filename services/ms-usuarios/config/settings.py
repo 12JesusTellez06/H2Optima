@@ -49,6 +49,16 @@ DATABASES = {
     }
 }
 
+# Publicación sin PostgreSQL (por ejemplo en Render): cada servicio usa su
+# propio archivo SQLite. En Docker Compose se sigue usando PostgreSQL.
+if os.environ.get("DB_ENGINE", "").lower() == "sqlite":
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": os.environ.get("DB_SQLITE_PATH", str(BASE_DIR / "db.sqlite3")),
+        }
+    }
+
 AUTH_PASSWORD_VALIDATORS = []
 LANGUAGE_CODE = "es-mx"
 TIME_ZONE = os.environ.get("TIME_ZONE", "America/Mexico_City")

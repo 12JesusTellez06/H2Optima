@@ -1,0 +1,52 @@
+# Publicación gratuita de H2Optima en Render (https://render.com)
+#
+# Abre este enlace, entra con tu cuenta de GitHub y pulsa «Deploy Blueprint»:
+#   https://render.com/deploy?repo=https://github.com/12JesusTellez06/H2Optima
+#
+# Se crean dos servicios gratuitos:
+#   h2optima-jiquilpan     portal + ms-usuarios + ms-zonas + ms-pronosticos +
+#                          ms-notificaciones + gateway nginx, en un contenedor
+#   h2optima-jiquilpan-ia  ms-ia (FastAPI + XGBoost) con el modelo
+#
+# Diferencias con Docker Compose: cada servicio usa SQLite en lugar de
+# PostgreSQL (los datos vuelven al estado inicial cuando Render duerme el
+# servicio) y WhatsApp funciona en modo simulado.
+services:
+  - type: web
+    name: h2optima-jiquilpan
+    runtime: docker
+    plan: free
+    region: ohio
+    branch: main
+    dockerfilePath: ./deploy/render/Dockerfile.app
+    dockerContext: .
+    healthCheckPath: /gateway/health
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: JWT_SECRET
+        generateValue: true
+      # Contraseña de las cuentas de demostración (jefe y operador).
+      # Render la pide al crear el servicio.
+      - key: DEMO_PASSWORD
+        sync: false
+      - key: IA_URL
+        value: https://h2optima-jiquilpan-ia.onrender.com
+      - key: H2O_NOTIF_MODO
+        value: simulado
+
+  - type: web
+    name: h2optima-jiquilpan-ia
+    runtime: docker
+    plan: free
+    region: ohio
+    branch: main
+    dockerfilePath: ./deploy/render/Dockerfile.ia
+    dockerContext: .
+    healthCheckPath: /api/ia/health
+    envVars:
+      - key: JWT_SECRET
+        fromService:
+          type: web
+          name: h2optima-jiquilpan
+          envVarKey: JWT_SECRET
